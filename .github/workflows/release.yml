@@ -215,8 +215,9 @@ jobs:
           base_url="https://github.com/denoland/deno/releases/download/v${DENO_VERSION}"
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
-          curl --fail --location --retry 3 --output "$tmp_dir/$archive" "$base_url/$archive"
-          curl --fail --location --retry 3 --output "$tmp_dir/$archive.sha256sum" "$base_url/$archive.sha256sum"
+          download_id="${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}-${DENO_TARGET}"
+          curl --fail --location --retry 3 --output "$tmp_dir/$archive" "$base_url/$archive?download=$download_id"
+          curl --fail --location --retry 3 --output "$tmp_dir/$archive.sha256sum" "$base_url/$archive.sha256sum?download=$download_id"
           python - "$tmp_dir/$archive" "$tmp_dir/$archive.sha256sum" <<'PY'
           import hashlib
           import pathlib
@@ -260,7 +261,7 @@ jobs:
           downloaded=0
           for url in "${urls[@]}"; do
             echo "Downloading FFmpeg from $url"
-            if curl --fail --location --retry 3 --retry-delay 5 --output "$archive" "$url" && tar -tf "$archive" >/dev/null; then
+            if curl --fail --location --retry 3 --retry-delay 5 --output "$archive" "$url?download=${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" && tar -tf "$archive" >/dev/null; then
               downloaded=1
               break
             fi
