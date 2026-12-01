@@ -192,6 +192,9 @@ def _summarize_tool_output(stderr: str, stdout: str, *, using_cookies: bool = Fa
 		return "no diagnostic output"
 	full_text = " | ".join(lines)
 	lower_full = full_text.lower()
+	from csvmusic.core.network_errors import is_certificate_error, certificate_error_message
+	if is_certificate_error(full_text):
+		return certificate_error_message()
 	if is_age_restriction_error(full_text):
 		return age_restriction_message(using_cookies=using_cookies)
 	if "http error 429" in lower_full or "too many requests" in lower_full:
@@ -202,6 +205,8 @@ def _summarize_tool_output(stderr: str, stdout: str, *, using_cookies: bool = Fa
 		return "YouTube asked for bot verification. Try Firefox cookies or wait and retry."
 	if "no supported javascript runtime could be found" in lower_full:
 		return "yt-dlp could not solve the YouTube player challenge. Install Deno 2.3+ or Node 22+, then update yt-dlp with the default extras."
+	if any(marker in lower_full for marker in ("signature solving failed", "n challenge solving failed", "nsig extraction failed", "addon disposecallback", "addondisposecallback")):
+		return "YouTube player challenge failed. Update CSVMusic/yt-dlp and its yt-dlp-ejs dependency, and check the JavaScript runtime. This can hide audio formats; changing MP3 quality will not fix it."
 	if "requested format is not available" in lower_full:
 		return "Requested audio format is not available for this result."
 	if "private video" in lower_full or "members-only" in lower_full or "members only" in lower_full:
@@ -213,8 +218,6 @@ def _summarize_tool_output(stderr: str, stdout: str, *, using_cookies: bool = Fa
 			"YouTube denied the media request (HTTP 403). This does not establish a rate limit. "
 			+ ("Reconnect in Settings > YouTube Account, or try another result. " if using_cookies else "Update yt-dlp or try another result. ")
 		)
-	if any(marker in lower_full for marker in ("signature solving failed", "n challenge solving failed", "nsig extraction failed")):
-		return "YouTube player challenge failed. Update yt-dlp and check that a supported JavaScript runtime is installed."
 	error_lines = [line for line in lines if line.lower().startswith("error:") or " error:" in line.lower()]
 	warning_lines = [line for line in lines if line.lower().startswith("warning:") or " warning:" in line.lower()]
 	interesting = (error_lines[-2:] or warning_lines[-2:] or lines[-3:])

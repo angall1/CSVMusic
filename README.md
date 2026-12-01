@@ -21,22 +21,36 @@ CSVMusic accepts playlist and album links from supported music services, or a pl
 
 # Download
 
+Troubleshooting download or startup failures: see [download and security diagnostics](#download-and-security-diagnostics).
+
 Go here:
-https://github.com/angall1/CSVMusic/releases/tag/v1.7.10
+https://github.com/angall1/CSVMusic/releases/tag/v1.7.11
 
 Download one of the following based on your OS:
 
 ### Windows
-https://github.com/angall1/CSVMusic/releases/download/v1.7.10/CSVMusic-windows.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.11/CSVMusic-windows.zip
 
 ### macOS (Apple Silicon)
-https://github.com/angall1/CSVMusic/releases/download/v1.7.10/CSVMusic-macos-arm64.zip
+Requires macOS 12 Monterey or newer.
+
+https://github.com/angall1/CSVMusic/releases/download/v1.7.11/CSVMusic-macos-arm64.zip
 
 ### macOS (Intel)
-https://github.com/angall1/CSVMusic/releases/download/v1.7.10/CSVMusic-macos-intel.zip
+Requires macOS 12 Monterey or newer. Big Sur (11) is not supported by the bundled Qt 6.8 runtime; changing the app's minimum-version metadata will not make it compatible. See [Qt's supported platforms](https://doc.qt.io/qt-6.8/supported-platforms.html).
+
+https://github.com/angall1/CSVMusic/releases/download/v1.7.11/CSVMusic-macos-intel.zip
 
 ### Linux
-https://github.com/angall1/CSVMusic/releases/download/v1.7.10/CSVMusic-linux.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.11/CSVMusic-linux.zip
+
+### Download and security diagnostics
+
+- **YouTube player challenge / formats unavailable:** v1.7.11 uses yt-dlp **2026.11.23**, which fixes the cookie-enabled extraction failure reproduced with 2026.10.26. Source users should reinstall the project dependencies (`python -m pip install -e .`). Updating only the Python package will not replace a separately configured yt-dlp executable; check the executable selected in Advanced settings too.
+- **TLS certificate verification failed:** a school or workplace proxy may require an administrator-approved CA certificate. Try a trusted network without that proxy or ask the network administrator for the correct trust configuration. Do not disable TLS verification. For the Requests-based search client, an administrator-provided PEM CA bundle can be selected through `REQUESTS_CA_BUNDLE`; this is not a universal setting for every bundled tool.
+- **Missing / no search results:** Missing means no local audio file has been found. Repeated empty search results do not prove throttling. A direct YouTube link selected in Song Settings bypasses search; download failures after that need the specific extraction error from the log.
+- **Login passes but an age-restricted track fails:** the connection test verifies login only. Confirm the account can play that specific video in YouTube. Use **Settings > YouTube Account > Reconnect / refresh YouTube session**, enable the session for downloads, and save. Account eligibility and access restrictions still apply.
+- **Windows Defender or Smart App Control:** keep protection enabled. Report the exact detection name, affected filename, app version, and SHA-256 hash, without private paths or cookies. v1.7.11 disables UPX and publishes `SHA256SUMS.txt` for release archives; hashes help identify a file but do not prove it is safe. Detection of a specific executable still requires investigation and, where appropriate, [submission to Microsoft for analysis](https://www.microsoft.com/en-us/wdsi/filesubmission). An unsigned app's Smart App Control block is distinct from a malware verdict; these changes do not guarantee either warning disappears.
 
 Extract the ZIP before running the app. If your desktop does not launch the files directly, open a terminal in the extracted folder and run:
 
@@ -74,13 +88,31 @@ Python installations still require a supported graphical desktop environment for
 
 ---
 
-# What's New In 1.7.10
+# What's New In 1.7.11
+
+- Updated bundled yt-dlp to **2026.11.23**. A previously failing track was downloaded and converted to MP3 successfully with and without cookies.
+- Direct YouTube selections no longer depend on YouTube Music search initialization. Added clearer certificate/proxy and player-challenge errors, with no repeated batch retries after certificate failures.
+- Added a visible **Reconnect / refresh YouTube session** action. Login checks now clearly distinguish sign-in from access to individual videos.
+- Improved large Spotify playlist capture and prevented playlist cover art from being used as individual song artwork.
+- Added playlist search, newest-added-first ordering, a compact download time estimate, and a download-button cue for missing tracks.
+- Reorganized download settings, added optional playlist artwork export as `icon.png`, and added a song-count limit prompt for Liked Songs.
+- Included playlist/metadata fixes from the previous main-branch updates: existing-file reconciliation, playlist regeneration without redownloading audio, release-year metadata, multi-playlist CSV import, and audio compatibility controls.
+- Includes the merged Docker/headless workflow and its validation fixes.
+- Disabled UPX packaging, verified downloaded yt-dlp binaries against upstream checksums, and added `SHA256SUMS.txt` for release assets. These measures do not establish that an antivirus detection is a false positive.
+- **Compatibility:** macOS 12 or newer is still required. Big Sur support and the reported Defender detection remain unresolved.
+
+Validation before release: 414 automated tests passed on Windows; live YouTube Music search and full MP3 downloads with/without cookies passed. Native release builds run separately on Windows, Linux, and both macOS architectures.
+
+<details>
+<summary>What's New In 1.7.10</summary>
 
 - Updated bundled yt-dlp to **2026.10.26** for current YouTube compatibility.
 - Automatically retry a signed-in media download once without cookies when YouTube returns HTTP 403. Saved account settings remain enabled; the fallback may not provide Premium formats.
 - Display recovery progress in Download Activity and the download log without an extra popup.
 - Distinguish rate limits, media access denial, bot verification, account restrictions, and player-challenge failures with actionable errors. A plain HTTP 403 no longer triggers generic throttling mode.
 - Preserve age/login restrictions and report the actual error if the public retry also fails. Large-batch pacing is now described as a precaution rather than a detected rate limit.
+
+</details>
 
 <details>
 <summary>What's New In 1.7.9</summary>

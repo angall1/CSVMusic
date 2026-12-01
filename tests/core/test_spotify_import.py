@@ -24,6 +24,14 @@ def _embed_page(entity):
 	return f'<html><script id="__NEXT_DATA__">{json.dumps({"props": {"pageProps": {"state": {"data": {"entity": entity}}}}})}</script></html>'
 
 
+def test_spotify_release_year_handles_known_date_shapes():
+	from csvmusic.core.spotify_import import spotify_release_year
+	for data in ({"date": {"year": 1973}}, {"release_date": "1973-05-01"}, {"releaseDate": {"isoString": "1973-01-01"}}):
+		assert spotify_release_year(data) == 1973
+	assert spotify_release_year({"upload_date": "20261120"}) is None
+	assert spotify_release_year({"date": "unknown"}) is None
+
+
 def test_parse_spotify_playlist_id_from_url():
 	assert parse_spotify_playlist_id("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc") == "37i9dQZF1DXcBWIGoYBM5M"
 
@@ -315,12 +323,15 @@ def test_parse_spotify_embed_preserves_repeated_playlist_tracks():
 		"type": "playlist",
 		"id": "37i9dQZF1DXcBWIGoYBM5M",
 		"title": "Duplicates",
+		"visualIdentity": {"image": [{"url": "playlist-cover.jpg", "maxWidth": 640, "maxHeight": 640}]},
 		"trackList": [item, dict(item)],
 	}
 	playlist = parse_spotify_embed_page(_embed_page(entity), SpotifySource("playlist", "37i9dQZF1DXcBWIGoYBM5M"))
 
 	assert len(playlist.tracks) == 2
 	assert [track["track_no"] for track in playlist.tracks] == [1, 2]
+	assert playlist.cover_url == "playlist-cover.jpg"
+	assert all(track["cover_url"] is None for track in playlist.tracks)
 
 
 def test_parse_spotify_embed_playlist_warns_when_exactly_100_tracks():

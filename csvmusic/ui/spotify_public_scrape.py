@@ -62,23 +62,26 @@ _CAPTURE_SCRIPT = r"""
 			text: lines,
 		});
 	}
-	const candidates = [
+	const ancestors = [];
+	for (let node = tracklist; node; node = node.parentElement) ancestors.push(node);
+	const candidates = [...new Set([
+		...ancestors,
 		document.scrollingElement,
 		document.querySelector('main'),
 		...document.querySelectorAll('[data-overlayscrollbars-viewport], .os-viewport, [data-testid="playlist-tracklist"]')
-	]
+	])]
 		.filter(Boolean)
+		.filter(el => tracklist && el.contains(tracklist))
 		.filter(el => el.scrollHeight > el.clientHeight + 100)
-		.sort((a, b) => b.scrollHeight - a.scrollHeight)
+		.filter(el => el === document.scrollingElement || /^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowY))
+		.sort((a, b) => a.contains(b) ? 1 : b.contains(a) ? -1 : 0)
 		.slice(0, 8);
 	if (__SHOULD_SCROLL__) {
-		for (const scroller of candidates) {
-			const distance = Math.max(__MIN_SCROLL_PX__, Math.floor(scroller.clientHeight * __SCROLL_MULTIPLIER__));
-			scroller.scrollTop = Math.min(scroller.scrollHeight, scroller.scrollTop + distance);
+		for (const scroller of candidates.slice(0, 1)) {
+			const distance = Math.min(scroller.clientHeight * 0.75, Math.max(__MIN_SCROLL_PX__, Math.floor(scroller.clientHeight * __SCROLL_MULTIPLIER__)));
+			scroller.scrollTop = __SCROLL_MULTIPLIER__ < 0 ? 0 : Math.min(scroller.scrollHeight, scroller.scrollTop + distance);
 			scroller.dispatchEvent(new Event('scroll', {bubbles: true}));
 		}
-		window.scrollBy(0, Math.max(__MIN_SCROLL_PX__, Math.floor(window.innerHeight * __SCROLL_MULTIPLIER__)));
-		document.dispatchEvent(new KeyboardEvent('keydown', {key: 'PageDown', code: 'PageDown', bubbles: true}));
 	}
 	const dialogText = [...document.querySelectorAll('[role="dialog"]')]
 		.map(el => el.innerText || '').join(' ').toLowerCase();
@@ -214,7 +217,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 		parent=None,
 		*,
 		zoom_factor: float = 0.25,
-		scroll_multiplier: float = 1.4,
+		scroll_multiplier: float = 0.75,
 		minimum_scroll_px: int = 650,
 		interval_ms: int = 350,
 	):
@@ -227,6 +230,9 @@ class SpotifyPublicScrapeDialog(QDialog):
 		self.baseline_worker: SpotifyBaselineWorker | None = None
 		self.iteration = 0
 		self.stalled = 0
+		self.recovery_passes = 0
+		self.rewind_pending = False
+		self.last_visible_positions = ()
 		self.running = False
 		self.capture_pending = False
 		self.next_should_scroll = True
@@ -314,6 +320,9 @@ class SpotifyPublicScrapeDialog(QDialog):
 		self.playlist_id = source.id
 		self.finish_emitted = False
 		self.tracks.clear()
+		self.recovery_passes = 0
+		self.rewind_pending = False
+		self.last_visible_positions = ()
 		self.table.setRowCount(0)
 		self.iteration = 0
 		self.stalled = 0
@@ -352,8 +361,8 @@ class SpotifyPublicScrapeDialog(QDialog):
 					"title": track.get("title") or "",
 					"artists": track.get("artists") or "",
 					"album": track.get("album") or "",
-					"cover_url": track.get("cover_url"),
 					"year": track.get("year"),
+					"cover_url": track.get("cover_url"),
 				}
 		self.baseline_count = len(self.tracks)
 		self.playlist_name = getattr(playlist, "name", "Spotify Playlist")
@@ -401,8 +410,10 @@ class SpotifyPublicScrapeDialog(QDialog):
 			self.capture_pending = True
 			self.capture_requested_scroll = self.next_should_scroll
 			script = _CAPTURE_SCRIPT.replace("__SHOULD_SCROLL__", "true" if self.capture_requested_scroll else "false")
-			script = script.replace("__SCROLL_MULTIPLIER__", f"{self.scroll_multiplier:.3f}")
-			script = script.replace("__MIN_SCROLL_PX__", str(self.minimum_scroll_px))
+			multiplier = -1 if self.rewind_pending else self.scroll_multiplier / (self.recovery_passes + 1)
+			script = script.replace("__SCROLL_MULTIPLIER__", f"{multiplier:.3f}")
+			self.rewind_pending = False
+			script = script.replace("__MIN_SCROLL_PX__", str(self.minimum_scroll_px // (self.recovery_passes + 1)))
 			self.page.runJavaScript(script, 0, self._capture_finished)
 
 	def _capture_finished(self, result: Any) -> None:
@@ -449,12 +460,15 @@ class SpotifyPublicScrapeDialog(QDialog):
 					if track.get(field):
 						existing[field] = track[field]
 		added = len(self.tracks) - before
+		visible_positions = tuple(sorted({track["position"] for track in captured_tracks if track.get("position")}))
+		moved = bool(visible_positions and visible_positions != self.last_visible_positions)
+		self.last_visible_positions = visible_positions
 		new_ids = list(self.tracks.keys())[before:]
 		if self.capture_requested_scroll:
 			# The following passes hold position until Spotify renders new IDs.
 			self.next_should_scroll = False
 		else:
-			if added:
+			if added or moved:
 				self.stalled = 0
 				self.next_should_scroll = True
 			else:
@@ -478,7 +492,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 		self._append_rendered_tracks(new_ids)
 		self.scrape_progress.emit(len(self.tracks), self.reported_total or 0, self.playlist_name)
 		beyond = max(0, len(self.tracks) - self.baseline_count)
-		mode = "triple-scrolling next" if self.next_should_scroll else "waiting for the next rendered block"
+		mode = "scrolling with overlap next" if self.next_should_scroll else "waiting for the next rendered block"
 		self.status.setText(
 			f"Baseline {self.baseline_count}; browser discovered {beyond} additional; "
 			f"total {len(self.tracks)}/{self.reported_total or '?'}. Pass {self.iteration}, "
@@ -489,6 +503,17 @@ class SpotifyPublicScrapeDialog(QDialog):
 		if self.reported_total and len(self.tracks) >= self.reported_total and not metadata_gaps:
 			self._finish(f"Success: captured all {self.reported_total} reported tracks.")
 		elif self.stalled >= self._stalled_safety_limit():
+			positions = {track.get("position") for track in self.tracks.values()}
+			missing = [position for position in range(1, (self.reported_total or 0) + 1) if position not in positions]
+			if missing and self.recovery_passes < 2:
+				self.recovery_passes += 1
+				self.rewind_pending = True
+				self.next_should_scroll = True
+				self.stalled = 0
+				self.iteration = 0
+				self.status.setText(f"Rechecking {len(missing)} missing tracks with smaller scroll steps (pass {self.recovery_passes}/2)...")
+				log(f"spotify_public_scrape session={self.session_id} event=recovery pass={self.recovery_passes} missing_positions={missing}")
+				return
 			wall = " Spotify displayed a sign-in wall during the scroll." if result.get("signInWall") else ""
 			metadata_note = f" {len(metadata_gaps)} tracks still have incomplete album metadata." if metadata_gaps else ""
 			self._finish(f"No new public rows appeared. Captured {len(self.tracks)} tracks.{metadata_note}{wall}")

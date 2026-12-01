@@ -167,7 +167,8 @@ class PipelineWorker(QThread):
 	             m3u_tracks_override: List[Dict] | None = None,
 	             m3u_output_dir: str | None = None,
 	             row_indices: List[int] | None = None,
-	             parent: QObject | None = None, *, disable_aac_pns: bool = False, force_lr_stereo: bool = False):
+	             parent: QObject | None = None, *, disable_aac_pns: bool = False, force_lr_stereo: bool = False,
+	             playlist_covers: Dict[str, str] | None = None):
 		super().__init__(parent)
 		self.csv_path = csv_path
 		self.out_dir = pathlib.Path(out_dir)
@@ -191,11 +192,39 @@ class PipelineWorker(QThread):
 		self.m3u_tracks_override = m3u_tracks_override
 		self.m3u_output_dir = pathlib.Path(m3u_output_dir) if m3u_output_dir else None
 		self.row_indices = row_indices or []
+		self.playlist_covers = playlist_covers or {}
 		self._stop = False
 		self._mitigation = YOUTUBE_MITIGATION_NONE
 
 	def stop(self):
 		self._stop = True
+
+	def _save_playlist_files(self, tracks: List[Dict]) -> None:
+		from csvmusic.core.library import library_track_path
+		by_playlist: dict[str, list[dict]] = {}
+		for track in tracks:
+			name = self.playlist or track.get("playlist") or "Playlist"
+			items = by_playlist.setdefault(name, [])
+			path = expected_track_path(track, self.out_dir, self.fmt)
+			if not path.is_file():
+				path = library_track_path(track, self.out_dir, self.fmt)
+			if path.is_file():
+				items.append(dict(track, playlist_media_path=str(path)))
+		for name, items in by_playlist.items():
+			for enabled, suffix, encoding in ((self.write_m3u8, ".m3u8", "utf-8"), (self.write_m3u_plain, ".m3u", "utf-8-sig")):
+				if enabled:
+					path = write_m3u(self.out_dir, name, items, self.fmt, suffix=suffix, encoding=encoding, playlist_output_dir=self.m3u_output_dir)
+					self.sig_log.emit(f"[m3u] wrote: {path}")
+		from csvmusic.core.playlist_files import save_playlist_cover
+		for name, url in self.playlist_covers.items():
+			if self._stop:
+				break
+			try:
+				path = save_playlist_cover(self.out_dir, name, url)
+			except Exception as exc:
+				self.sig_log.emit(f"[warn] Playlist cover for {name}: {exc}")
+			else:
+				self.sig_log.emit(f"[cover] wrote: {path}")
 
 	def _download_with_profile(self, vid: str, dest_dir: pathlib.Path, base: str, profile: YouTubeMitigationProfile):
 		from csvmusic.core.downloader import take_download_notices, download_notice_handler
@@ -328,7 +357,8 @@ class PipelineWorker(QThread):
 				df = load_csv(self.csv_path)
 				tracks = tracks_from_csv(df, self.playlist)
 			if not tracks:
-				self.sig_done.emit("No tracks selected.", [], [], [])
+				self._save_playlist_files(self.m3u_tracks_override or [])
+				self.sig_done.emit("Playlist files updated. No song downloads needed.", [], [], [])
 				return
 			total = len(tracks)
 			self.sig_total.emit(total)
@@ -339,10 +369,7 @@ class PipelineWorker(QThread):
 			matched = 0
 			skipped_count = 0
 			self.sig_match_stats.emit(matched, skipped_count)
-			try:
-				yt = YTMusic()
-			except Exception as exc:
-				raise RuntimeError(f"Failed to initialize YTMusic client: {exc}")
+			yt = None
 			playlist_name = self.playlist or (tracks[0]["playlist"] if tracks else "Playlist")
 			if not playlist_name:
 				playlist_name = "Playlist"
@@ -386,9 +413,12 @@ class PipelineWorker(QThread):
 						options = [match]
 						confidence = 1.0
 					else:
+						if yt is None:
+							yt = YTMusic()
 						match, confidence, options = find_best(yt, t)
 				except Exception as exc:
-					search_error = str(exc)
+					from csvmusic.core.network_errors import is_certificate_error, certificate_error_message
+					search_error = certificate_error_message() if is_certificate_error(exc) else str(exc)
 				if search_error:
 					consecutive_search_errors += 1
 					consecutive_empty_searches = 0
@@ -439,15 +469,15 @@ class PipelineWorker(QThread):
 					self.sig_track_result.emit(row_idx, payload)
 					skipped_count += 1
 					self.sig_match_stats.emit(matched, skipped_count)
-					if consecutive_search_errors >= 3:
+					if search_error and ("TLS certificate verification failed" in search_error or consecutive_search_errors >= 3):
 						search_abort_reason = f"YouTube Music search failed repeatedly: {search_error}"
 						self.sig_warning.emit(search_abort_reason)
 						break
 					if consecutive_empty_searches >= 5:
 						search_abort_reason = (
 							"YouTube Music returned no results for five tracks in a row. "
-							"This usually means YouTube Music search is temporarily rate-limiting or blocking requests from this network, "
-							"rather than five unrelated songs all being unavailable. Stop the batch, wait before retrying, and review the download log."
+							"Search may be unavailable, blocked, or unable to find suitable matches; this alone does not prove throttling. "
+							"Stop repeated retries and review the log. You can choose a direct YouTube link in Song Settings to bypass search."
 						)
 						self.sig_warning.emit(search_abort_reason)
 						break
@@ -562,25 +592,7 @@ class PipelineWorker(QThread):
 				if not self._stop and idx < total - 1:
 					time.sleep(self._track_pause_s())
 				time.sleep(0.02)
-			if done_tracks:
-				ext = self.fmt if self.fmt in ("m4a", "mp3", "opus") else "mp3"
-				by_playlist: dict[str, list[dict]] = {}
-				manifest_tracks = self.m3u_tracks_override if self.m3u_tracks_override is not None else done_tracks
-				for completed_track in manifest_tracks:
-					completed_playlist = self.playlist or completed_track.get("playlist") or playlist_name
-					expected_file = expected_track_path(completed_track, self.out_dir, ext)
-					if not expected_file.is_file():
-						expected_file = library_track_path(completed_track, self.out_dir, ext)
-					if expected_file.is_file():
-						entry = dict(completed_track, playlist_media_path=str(expected_file))
-						by_playlist.setdefault(completed_playlist, []).append(entry)
-				for completed_playlist, playlist_tracks in by_playlist.items():
-					if self.write_m3u8:
-						m3u = write_m3u(self.out_dir, completed_playlist, playlist_tracks, ext, suffix=".m3u8", encoding="utf-8", playlist_output_dir=self.m3u_output_dir)
-						self.sig_log.emit(f"[m3u] wrote: {m3u}")
-					if self.write_m3u_plain:
-						m3u_plain = write_m3u(self.out_dir, completed_playlist, playlist_tracks, ext, suffix=".m3u", encoding="utf-8-sig", playlist_output_dir=self.m3u_output_dir)
-						self.sig_log.emit(f"[m3u] wrote: {m3u_plain}")
+			self._save_playlist_files(self.m3u_tracks_override if self.m3u_tracks_override is not None else done_tracks)
 			msg = "All tasks finished."
 			if self._stop:
 				msg = "Stopped (partial results saved)."

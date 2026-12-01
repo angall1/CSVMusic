@@ -161,7 +161,7 @@ def parse_spotify_embed_page(html_text: str, source: SpotifySource) -> SpotifyPl
 		raise SpotifyImportError("Spotify embed returned the wrong item.")
 	name = _clean_text(entity.get("title") or entity.get("name")) or ("Spotify Album" if source.type == "album" else "Spotify Playlist")
 	items = entity.get("trackList") if isinstance(entity.get("trackList"), list) else []
-	tracks = _tracks_from_embed_items(items, name, album_name=name if source.type == "album" else None, cover_url=_embed_cover_url(entity), album_year=metadata_year(entity) if source.type == "album" else None)
+	tracks = _tracks_from_embed_items(items, name, album_name=name if source.type == "album" else None, cover_url=_embed_cover_url(entity) if source.type == "album" else None, album_year=metadata_year(entity) if source.type == "album" else None)
 	if not tracks:
 		raise SpotifyImportError("Spotify embed loaded, but no playable tracks were found.")
 	total_count = _safe_int(entity.get("trackCount") or entity.get("totalCount")) or len(tracks)
@@ -290,6 +290,15 @@ def _tracks_from_items(items: list[Any], playlist_name: str, *, album_name: str 
 			"disc_no": _safe_int(data.get("discNumber")) or 1,
 		})
 	return tracks
+
+
+def spotify_release_year(data: dict) -> int | None:
+	"""Read release dates only; never substitute a video's upload year."""
+	value = data.get("release_date") or data.get("releaseDate") or data.get("date") or data.get("year")
+	if isinstance(value, dict):
+		value = value.get("year") or value.get("isoString")
+	match = re.match(r"^(\d{4})(?:\D|$)", str(value or ""))
+	return int(match[1]) if match and 1000 <= int(match[1]) <= 9999 else None
 
 
 def _track_data(item: Any) -> dict[str, Any] | None:

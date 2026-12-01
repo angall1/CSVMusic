@@ -3,6 +3,47 @@ import pathlib
 from csvmusic.ui import workers
 
 
+def test_playlist_files_rebuilt_without_search_or_download(monkeypatch, tmp_path):
+	worker = _pipeline(tmp_path, force_download=False)
+	track = dict(worker.tracks_override[0], album="Album")
+	path = tmp_path / "Test Playlist" / "custom name.mp3"
+	path.parent.mkdir()
+	path.write_bytes(b"existing audio")
+	track["downloaded_path"] = str(path)
+	worker.tracks_override = []
+	worker.m3u_tracks_override = [track]
+	worker.write_m3u8 = True
+	monkeypatch.setattr(workers, "YTMusic", lambda: (_ for _ in ()).throw(AssertionError("Must not search")))
+	results = []
+	worker.sig_done.connect(lambda message, *args: results.append(message))
+	worker.run()
+	assert results == ["Playlist files updated. No song downloads needed."]
+	manifest = path.parent / "Test Playlist.m3u8"
+	assert "custom name.mp3" in manifest.read_text(encoding="utf-8")
+	manifest.write_text("old removed song.mp3", encoding="utf-8")
+	worker.run()
+	assert "old removed song.mp3" not in manifest.read_text(encoding="utf-8")
+	assert path.read_bytes() == b"existing audio"
+
+
+def test_certificate_error_stops_batch_after_first_search(monkeypatch, tmp_path):
+	worker = _pipeline(tmp_path, force_download=False)
+	worker.tracks_override *= 5
+	calls = []
+	warnings = []
+	results = []
+	def fail():
+		calls.append(True)
+		raise RuntimeError("CERTIFICATE_VERIFY_FAILED: unable to get local issuer certificate")
+	monkeypatch.setattr(workers, "YTMusic", fail)
+	worker.sig_warning.connect(warnings.append)
+	worker.sig_track_result.connect(lambda row, payload: results.append(payload))
+	worker.run()
+	assert len(calls) == len(results) == 1
+	assert "administrator" in warnings[0]
+	assert "Do not disable" in results[0]["error"]
+
+
 def test_pipeline_preserves_age_error_and_continues_next_track(monkeypatch, tmp_path):
 	from csvmusic.core.downloader import AgeRestrictedError, age_restriction_message
 	worker = _pipeline(tmp_path, force_download=True)
@@ -154,7 +195,9 @@ def test_preferred_music_link_records_song_title_instead_of_url(monkeypatch, tmp
 	worker.tracks_override[0]["preferred_video_label"] = "https://music.youtube.com/watch?v=selected-video"
 	results = []
 	worker.sig_track_result.connect(lambda _row, payload: results.append(payload))
-	monkeypatch.setattr(workers, "YTMusic", lambda: object())
+	def fail_search_initialization():
+		raise AssertionError("A direct link must not initialize the search service")
+	monkeypatch.setattr(workers, "YTMusic", fail_search_initialization)
 	monkeypatch.setattr(workers, "cover_art_url_bytes", lambda _url: None)
 	monkeypatch.setattr(workers, "yt_thumbnail_bytes", lambda _video_id: None)
 	monkeypatch.setattr(workers, "tag_file", lambda *_args, **_kwargs: None)

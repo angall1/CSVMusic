@@ -42,6 +42,8 @@ def test_fallback_controls_are_in_advanced_subtab(monkeypatch, tmp_path):
 def test_account_has_dedicated_tab(monkeypatch, tmp_path):
 	monkeypatch.setattr("csvmusic.ui.library_mode.load_settings", lambda: {})
 	dialog = LibrarySettingsDialog({"output_dir": str(tmp_path)})
+	assert "Reconnect" in dialog.reconnect_youtube.text()
+	assert dialog.reconnect_youtube.isEnabled()
 	tabs = dialog.findChild(QTabWidget)
 	assert "YouTube Account" in [tabs.tabText(index) for index in range(tabs.count())]
 	assert dialog.session_test.text() == "Test YouTube connection"

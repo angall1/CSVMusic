@@ -20,6 +20,20 @@ def _track(track_id="one", title="Song"):
 	return {"id": track_id, "title": title, "artists": "Artist", "album": "Album", "cover_url": "cover.jpg"}
 
 
+def test_playlist_cap_survives_rescan_and_limits_download_queue():
+	library = new_library()
+	added, _ = add_playlist_urls(library, [URL])
+	added[0]["track_limit"] = 3
+	key = "spotify:611N3KSs459UD5IVPH1ES4"
+	for ids in (["a", "b", "c", "d", "e"], ["new", "a", "b", "c", "d"]):
+		playlist = merge_playlist_scan(library, key, "Liked Songs", [_track(i) for i in ids], reported_total=5)
+		assert [t["sp_id"] for t in playlist["tracks"]] == ids[:3]
+		assert len(enabled_tracks(library)) == 3
+		assert playlist["reported_total"] == 3
+		assert playlist["source_total"] == 5
+		assert playlist["scan_warning"] is None
+
+
 def test_track_metadata_edits_survive_rescan():
 	library = new_library()
 	added, errors = add_playlist_urls(library, [URL])
@@ -157,6 +171,18 @@ def test_youtube_scan_preserves_video_as_download_match():
 
 	assert playlist["tracks"][0]["preferred_video_id"] == "video123"
 	assert enabled_tracks(library, {"youtube_music:PLX9UXSa6UdR8"})[0]["library_playlist_id"] == "youtube_music:PLX9UXSa6UdR8"
+
+
+def test_manual_file_resolves_old_error_but_not_requested_replacement(tmp_path):
+	from csvmusic.core.library import has_unresolved_download_error
+	track = dict(_track(), playlist="Mix", last_error="Old download failure")
+	assert has_unresolved_download_error(track, tmp_path, "mp3")
+	path = tmp_path / "manual.mp3"
+	path.write_bytes(b"audio")
+	track["downloaded_path"] = str(path)
+	assert not has_unresolved_download_error(track, tmp_path, "mp3")
+	track["force_redownload"] = True
+	assert has_unresolved_download_error(track, tmp_path, "mp3")
 
 
 def test_rescan_preserves_selection_and_override():

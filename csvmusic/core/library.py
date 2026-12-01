@@ -286,6 +286,13 @@ def merge_playlist_scan(
 	playlist = playlist_by_id(library, playlist_id)
 	if playlist is None:
 		raise KeyError(f"Playlist {playlist_id} is not in this library.")
+	limit = int(playlist.get("track_limit") or 0)
+	if limit > 0:
+		playlist["source_total"] = reported_total or len(tracks)
+		tracks = tracks[:limit]
+		reported_total = min(limit, reported_total or len(tracks))
+		if len(tracks) >= reported_total:
+			warning = None
 	previous: dict[str, dict] = {}
 	previous_occurrences: dict[str, int] = {}
 	for old_track in playlist.get("tracks", []):
@@ -481,6 +488,13 @@ def record_library_download_result(
 			stored["last_error_at"] = _now()
 		save_library(path, library)
 		return
+
+
+def has_unresolved_download_error(track: dict, output_dir: str | pathlib.Path, fmt: str) -> bool:
+	"""A discovered file resolves an old failure unless an explicit replacement is pending."""
+	return bool(track.get("download_error") or track.get("last_error") or track.get("error")) and (
+		bool(track.get("force_redownload")) or not library_track_path(track, output_dir, fmt).is_file()
+	)
 
 
 def library_status(library: dict, output_dir: str | pathlib.Path, fmt: str) -> dict:

@@ -25,7 +25,7 @@ env:
   RELEASE_REF: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', github.event.inputs.tag) || github.sha }}
   DENO_VERSION: "2.9.4"
   FFMPEG_VERSION: "8.1.2"
-  YTDLP_VERSION: "2026.10.26"
+  YTDLP_VERSION: "2026.11.23"
 
 jobs:
   ipod-helper:
@@ -507,6 +507,15 @@ jobs:
                   import urllib.request
                   with urllib.request.urlopen(url) as r, open(dst_ytdlp, "wb") as f:
                       shutil.copyfileobj(r, f)
+                  import hashlib
+                  checksum_url = f"https://github.com/yt-dlp/yt-dlp/releases/download/{ytdlp_version}/SHA2-256SUMS"
+                  with urllib.request.urlopen(checksum_url) as r:
+                      sums = r.read().decode("utf-8")
+                  asset_name = url.rsplit("/", 1)[1]
+                  expected = next(line.split()[0] for line in sums.splitlines() if line.split()[-1].lstrip("*") == asset_name)
+                  actual = hashlib.sha256(dst_ytdlp.read_bytes()).hexdigest()
+                  if actual.lower() != expected.lower():
+                      raise RuntimeError("yt-dlp checksum mismatch; refusing to package")
               except Exception as e:
                   raise SystemExit(f"Failed to download yt-dlp from {url}: {e}")
               _ensure_exec(dst_ytdlp)
@@ -592,6 +601,22 @@ jobs:
           path: release
           merge-multiple: true
 
+      - name: Generate release checksums
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib
+          root = pathlib.Path("release")
+          lines = []
+          for path in sorted(root.iterdir()):
+              if path.is_file() and path.name.endswith((".zip", ".whl", ".tar.gz")):
+                  with path.open("rb") as source:
+                      digest = hashlib.file_digest(source, "sha256").hexdigest()
+                  lines.append(f"{digest}  {path.name}\n")
+          if not lines:
+              raise SystemExit("No release assets to checksum")
+          (root / "SHA256SUMS.txt").write_text("".join(lines), encoding="utf-8")
+          PY
+
       - name: Upload release assets
         uses: softprops/action-gh-release@v2
         with:
@@ -603,3 +628,4 @@ jobs:
             release/*.whl
             release/*.tar.gz
             release/*.zip
+            release/SHA256SUMS.txt

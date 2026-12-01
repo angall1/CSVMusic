@@ -79,3 +79,31 @@ def test_ambiguous_positionless_tracks_are_not_guessed():
 	recovered = recover_single_missing_position(captured, existing, 2)
 
 	assert all(track["position"] is None for track in recovered)
+
+
+def test_scan_rewinds_for_internal_gaps_and_bounds_retries(monkeypatch):
+	from types import SimpleNamespace
+	from unittest.mock import Mock
+	from csvmusic.ui import spotify_public_scrape as module
+	monkeypatch.setattr(module, "log", lambda message: None)
+	missing = {276, 277, *range(376, 391)}
+	tracks = {str(i): {"id": str(i), "position": i} for i in range(1, 433) if i not in missing}
+	scan = SimpleNamespace(
+		running=True, tracks=tracks, reported_total=432, playlist_cover_url="cover",
+		capture_requested_scroll=False, last_visible_positions=(), stalled=80,
+		next_should_scroll=False, iteration=114, base_scroll_interval_ms=350,
+		timer=Mock(), session_id="test", baseline_count=100, scrape_progress=Mock(),
+		playlist_name="Classics", status=Mock(), recovery_passes=0,
+		_metadata_gap_positions=lambda: [], _stalled_safety_limit=lambda: 80,
+		_iteration_safety_limit=lambda: 300, _append_rendered_tracks=Mock(), _finish=Mock(),
+	)
+	for attempt in (1, 2):
+		scan.stalled = 80
+		module.SpotifyPublicScrapeDialog._capture_finished(scan, {"tracks": []})
+		assert scan.recovery_passes == attempt
+		assert scan.rewind_pending and scan.next_should_scroll
+		assert len(scan.tracks) == 415
+		scan._finish.assert_not_called()
+	scan.stalled = 80
+	module.SpotifyPublicScrapeDialog._capture_finished(scan, {"tracks": []})
+	scan._finish.assert_called_once()
