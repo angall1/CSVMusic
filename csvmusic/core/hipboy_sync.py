@@ -229,7 +229,6 @@ def _icon(path: Path) -> bytes:
 
 def _prepare_artwork(root: Path, prepared: Path, tracks: list) -> int:
 	from mutagen.id3 import ID3, ID3NoHeaderError
-	from PySide6.QtGui import QImage
 	assets = root / "hipboy/assets"
 	converted = 0
 	for row in tracks:
@@ -247,6 +246,7 @@ def _prepare_artwork(root: Path, prepared: Path, tracks: list) -> int:
 			continue
 		if not pictures:
 			continue
+		from PySide6.QtGui import QImage
 		picture = next((p for p in pictures if p.type == 3), pictures[0])
 		image = QImage.fromData(picture.data)
 		if image.isNull():

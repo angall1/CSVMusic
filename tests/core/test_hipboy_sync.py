@@ -153,6 +153,7 @@ def test_new_playlist_requires_explicit_destination(card, tmp_path):
 
 
 def test_artwork_is_prepared_off_device(card, tmp_path):
+	pytest.importorskip("PySide6.QtGui")
 	from mutagen.id3 import ID3, APIC
 	from PySide6.QtGui import QImage
 	from PySide6.QtCore import QBuffer, QIODevice

@@ -505,11 +505,13 @@ jobs:
               )
               try:
                   import urllib.request
-                  with urllib.request.urlopen(url) as r, open(dst_ytdlp, "wb") as f:
+                  import uuid
+                  # Avoid cached redirects whose signed asset URL has expired.
+                  with urllib.request.urlopen(url + "?download=" + uuid.uuid4().hex, timeout=120) as r, open(dst_ytdlp, "wb") as f:
                       shutil.copyfileobj(r, f)
                   import hashlib
                   checksum_url = f"https://github.com/yt-dlp/yt-dlp/releases/download/{ytdlp_version}/SHA2-256SUMS"
-                  with urllib.request.urlopen(checksum_url) as r:
+                  with urllib.request.urlopen(checksum_url + "?download=" + uuid.uuid4().hex, timeout=120) as r:
                       sums = r.read().decode("utf-8")
                   asset_name = url.rsplit("/", 1)[1]
                   expected = next(line.split()[0] for line in sums.splitlines() if line.split()[-1].lstrip("*") == asset_name)
