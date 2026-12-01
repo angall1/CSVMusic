@@ -90,27 +90,19 @@ Python installations still require a supported graphical desktop environment for
 
 # What's New In 1.7.12
 
-- Check for updates at every startup; failed checks no longer count as successful checks.
-- Correct Spotify playlist artwork selection, including custom covers captured from embedded playlist metadata.
-- Keep playlists needing attention above complete playlists, then order by the most recent addition or successful download.
+Combined changes from **v1.7.11 and v1.7.12**:
 
-<details>
-<summary>What's New In 1.7.11</summary>
+- **Downloads:** Updated yt-dlp to **2026.11.23** and fixed direct YouTube selections depending on search initialization. Improved certificate/proxy and player-challenge errors, and stop repeated batch retries after certificate failures.
+- **YouTube account:** Added **Reconnect / refresh YouTube session** and clearer checks that distinguish signing in from access to a particular video.
+- **Spotify scanning and artwork:** Improved large-playlist capture, fixed custom playlist cover selection, and prevented playlist covers from appearing as individual song artwork.
+- **Library navigation:** Added playlist search and keep playlists needing attention above complete playlists. Within those groups, sort by the most recent addition or successful download.
+- **Download controls:** Added a compact estimated-time display and a flashing Download button for missing tracks. Reorganized settings, added optional playlist cover export as `icon.png`, and prompt for a song-count limit when adding Liked Songs.
+- **Files and metadata:** Improved existing-file matching, playlist regeneration without redownloading audio, release-year metadata, multi-playlist CSV imports, and audio compatibility controls.
+- **Updates:** Check for updates on every startup; failed checks no longer count as successful checks.
+- **Headless use:** Included the Docker/headless workflow and its validation fixes.
+- **Release packaging:** Disabled UPX, verify downloaded yt-dlp binaries against upstream checksums, and publish `SHA256SUMS.txt`. These changes do not establish that an antivirus detection is a false positive.
 
-- Updated bundled yt-dlp to **2026.11.23**. A previously failing track was downloaded and converted to MP3 successfully with and without cookies.
-- Direct YouTube selections no longer depend on YouTube Music search initialization. Added clearer certificate/proxy and player-challenge errors, with no repeated batch retries after certificate failures.
-- Added a visible **Reconnect / refresh YouTube session** action. Login checks now clearly distinguish sign-in from access to individual videos.
-- Improved large Spotify playlist capture and prevented playlist cover art from being used as individual song artwork.
-- Added playlist search, newest-added-first ordering, a compact download time estimate, and a download-button cue for missing tracks.
-- Reorganized download settings, added optional playlist artwork export as `icon.png`, and added a song-count limit prompt for Liked Songs.
-- Included playlist/metadata fixes from the previous main-branch updates: existing-file reconciliation, playlist regeneration without redownloading audio, release-year metadata, multi-playlist CSV import, and audio compatibility controls.
-- Includes the merged Docker/headless workflow and its validation fixes.
-- Disabled UPX packaging, verified downloaded yt-dlp binaries against upstream checksums, and added `SHA256SUMS.txt` for release assets. These measures do not establish that an antivirus detection is a false positive.
-- **Compatibility:** macOS 12 or newer is still required. Big Sur support and the reported Defender detection remain unresolved.
-
-Validation before release: 414 automated tests passed on Windows; live YouTube Music search and full MP3 downloads with/without cookies passed. Native release builds run separately on Windows, Linux, and both macOS architectures.
-
-</details>
+**Known limitations:** macOS 12 or newer is required. Big Sur support and the reported Defender detection remain unresolved.
 
 <details>
 <summary>What's New In 1.7.10</summary>
