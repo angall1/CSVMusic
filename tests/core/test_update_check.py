@@ -1,5 +1,3 @@
-import datetime
-
 from csvmusic.core import update_check
 
 
@@ -18,14 +16,6 @@ def test_parse_release_version_accepts_github_tag():
 	assert update_check.parse_release_version("v1.6.4") == (1, 6, 4)
 	assert update_check.parse_release_version("1.7.0") == (1, 7, 0)
 	assert update_check.parse_release_version("nightly") is None
-
-
-def test_update_check_is_due_once_per_day():
-	now = datetime.datetime(2026, 8, 20, 12, tzinfo=datetime.timezone.utc)
-
-	assert not update_check.should_check_for_updates("2026-08-20T00:00:01+00:00", now=now)
-	assert update_check.should_check_for_updates("2026-08-19T11:59:59+00:00", now=now)
-	assert update_check.should_check_for_updates("invalid", now=now)
 
 
 def test_fetch_available_update_returns_newer_stable_release(monkeypatch):

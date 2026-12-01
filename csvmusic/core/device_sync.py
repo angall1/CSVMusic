@@ -53,9 +53,14 @@ class DevicePlaylist:
 	name: str
 	track_count: int
 	track_identities: tuple[str, ...] = ()
+	relative_folder: str = ""
+	source_url: str = ""
 
 
 def _device_kind(root: pathlib.Path) -> tuple[str, str]:
+	from csvmusic.core.hipboy_sync import is_music_card
+	if is_music_card(root):
+		return "hipboy", "Music card (folders and native library index)"
 	if (root / "iPod_Control" / "iTunes" / "iTunesDB").is_file():
 		return "ipod_classic", "Classic iPod database device (experimental)"
 	return "mass_storage", "USB storage player (folders + M3U8 playlists)"
@@ -65,7 +70,7 @@ def _windows_devices() -> list[PortableDevice]:
 	devices: list[PortableDevice] = []
 	get_drive_type = ctypes.windll.kernel32.GetDriveTypeW
 	get_volume = ctypes.windll.kernel32.GetVolumeInformationW
-	for letter in "DEFGHIJKLMNOPQRSTUVWXYZ":
+	for letter in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
 		root_text = f"{letter}:\\"
 		if get_drive_type(root_text) != 2:
 			continue
@@ -325,6 +330,9 @@ def _stage_ipod_control(device: PortableDevice, status: StatusCallback | None = 
 
 
 def list_device_playlists(device: PortableDevice, status: StatusCallback | None = None) -> list[DevicePlaylist]:
+	if device.kind == "hipboy":
+		from csvmusic.core.hipboy_sync import inspect_playlists
+		return inspect_playlists(device.root, status)
 	if device.kind == "mass_storage":
 		if status:
 			status("Reading CSVMusic playlists from the player...")
@@ -362,6 +370,8 @@ def list_device_playlists(device: PortableDevice, status: StatusCallback | None 
 
 
 def delete_device_playlist(device: PortableDevice, playlist_name: str) -> None:
+	if device.kind == "hipboy":
+		raise ValueError("This device organizes playlists as music folders. Remove or reorganize folders on the card, then reindex.")
 	if device.kind == "mass_storage":
 		playlist_path = device.root / "CSVMusic" / "Playlists" / f"{sanitize_name(playlist_name) or 'Playlist'}.m3u8"
 		if not playlist_path.is_file():
@@ -464,6 +474,9 @@ def sync_ipod_classic(device: PortableDevice, library: dict, progress: ProgressC
 
 
 def sync_device(device: PortableDevice, library: dict, progress: ProgressCallback) -> SyncResult:
+	if device.kind == "hipboy":
+		from csvmusic.core.hipboy_sync import sync_music_card
+		return sync_music_card(device, library, progress)
 	if device.kind == "ipod_classic":
 		return sync_ipod_classic(device, library, progress)
 	return sync_mass_storage(device, library, progress)

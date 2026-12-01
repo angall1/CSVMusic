@@ -7,7 +7,6 @@ import requests
 
 
 LATEST_RELEASE_URL = "https://api.github.com/repos/angall1/CSVMusic/releases/latest"
-CHECK_INTERVAL = datetime.timedelta(days=1)
 
 
 @dataclass(frozen=True)
@@ -21,21 +20,6 @@ def parse_release_version(value: str) -> tuple[int, int, int] | None:
 	if match is None:
 		return None
 	return tuple(int(part) for part in match.groups())
-
-
-def should_check_for_updates(last_checked: str | None, *, now: datetime.datetime | None = None) -> bool:
-	if not last_checked:
-		return True
-	try:
-		checked_at = datetime.datetime.fromisoformat(last_checked.replace("Z", "+00:00"))
-	except (TypeError, ValueError):
-		return True
-	if checked_at.tzinfo is None:
-		checked_at = checked_at.replace(tzinfo=datetime.timezone.utc)
-	current = now or datetime.datetime.now(datetime.timezone.utc)
-	if current.tzinfo is None:
-		current = current.replace(tzinfo=datetime.timezone.utc)
-	return current - checked_at >= CHECK_INTERVAL
 
 
 def update_check_timestamp() -> str:

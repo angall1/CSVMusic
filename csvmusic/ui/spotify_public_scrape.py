@@ -86,12 +86,23 @@ _CAPTURE_SCRIPT = r"""
 	const dialogText = [...document.querySelectorAll('[role="dialog"]')]
 		.map(el => el.innerText || '').join(' ').toLowerCase();
 	const bodyText = document.body ? document.body.innerText || '' : '';
-	const playlistHeading = document.querySelector('main h1, h1');
-	let playlistCover = '';
-	for (let node = playlistHeading?.parentElement; node && !playlistCover; node = node.parentElement) {
-		const image = node.querySelector('img');
+	const main = document.querySelector('main');
+	const playlistHeading = main?.querySelector('h1');
+	const validArtwork = value => {
+		try {
+			const url = new URL(value);
+			return url.protocol === 'https:' && (url.hostname === 'i.scdn.co' || url.hostname === 'mosaic.scdn.co' || url.hostname.endsWith('.spotifycdn.com'));
+		} catch { return false; }
+	};
+	let playlistCover = [...document.querySelectorAll('meta[property="og:image"], meta[name="twitter:image"]')]
+		.map(meta => meta.content).find(validArtwork) || '';
+	// Stop before the full main/body container; those can contain track art,
+	// recommendations, avatars and cookie-consent logos.
+	for (let node = playlistHeading?.parentElement; node && node !== main && main?.contains(node) && !playlistCover; node = node.parentElement) {
+		const image = [...node.querySelectorAll('img')].find(image =>
+			!image.closest('[role="row"], [role="dialog"], [data-testid="playlist-tracklist"], [data-testid="tracklist"]') &&
+			validArtwork(image.currentSrc || image.src || ''));
 		if (image) playlistCover = image.currentSrc || image.src || '';
-		if (node.tagName === 'MAIN') break;
 	}
 	const totalMatch = bodyText.match(/(?:^|\s)([\d,]+)\s+(?:songs|tracks)(?:\s|$)/i);
 	return JSON.stringify({

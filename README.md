@@ -24,25 +24,25 @@ CSVMusic accepts playlist and album links from supported music services, or a pl
 Troubleshooting download or startup failures: see [download and security diagnostics](#download-and-security-diagnostics).
 
 Go here:
-https://github.com/angall1/CSVMusic/releases/tag/v1.7.11
+https://github.com/angall1/CSVMusic/releases/tag/v1.7.12
 
 Download one of the following based on your OS:
 
 ### Windows
-https://github.com/angall1/CSVMusic/releases/download/v1.7.11/CSVMusic-windows.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-windows.zip
 
 ### macOS (Apple Silicon)
 Requires macOS 12 Monterey or newer.
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.11/CSVMusic-macos-arm64.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-macos-arm64.zip
 
 ### macOS (Intel)
 Requires macOS 12 Monterey or newer. Big Sur (11) is not supported by the bundled Qt 6.8 runtime; changing the app's minimum-version metadata will not make it compatible. See [Qt's supported platforms](https://doc.qt.io/qt-6.8/supported-platforms.html).
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.11/CSVMusic-macos-intel.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-macos-intel.zip
 
 ### Linux
-https://github.com/angall1/CSVMusic/releases/download/v1.7.11/CSVMusic-linux.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-linux.zip
 
 ### Download and security diagnostics
 
@@ -88,7 +88,14 @@ Python installations still require a supported graphical desktop environment for
 
 ---
 
-# What's New In 1.7.11
+# What's New In 1.7.12
+
+- Check for updates at every startup; failed checks no longer count as successful checks.
+- Correct Spotify playlist artwork selection, including custom covers captured from embedded playlist metadata.
+- Keep playlists needing attention above complete playlists, then order by the most recent addition or successful download.
+
+<details>
+<summary>What's New In 1.7.11</summary>
 
 - Updated bundled yt-dlp to **2026.11.23**. A previously failing track was downloaded and converted to MP3 successfully with and without cookies.
 - Direct YouTube selections no longer depend on YouTube Music search initialization. Added clearer certificate/proxy and player-challenge errors, with no repeated batch retries after certificate failures.
@@ -102,6 +109,8 @@ Python installations still require a supported graphical desktop environment for
 - **Compatibility:** macOS 12 or newer is still required. Big Sur support and the reported Defender detection remain unresolved.
 
 Validation before release: 414 automated tests passed on Windows; live YouTube Music search and full MP3 downloads with/without cookies passed. Native release builds run separately on Windows, Linux, and both macOS architectures.
+
+</details>
 
 <details>
 <summary>What's New In 1.7.10</summary>

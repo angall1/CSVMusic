@@ -24,6 +24,24 @@ def _embed_page(entity):
 	return f'<html><script id="__NEXT_DATA__">{json.dumps({"props": {"pageProps": {"state": {"data": {"entity": entity}}}}})}</script></html>'
 
 
+def test_playlist_cover_metadata_ignores_unrelated_images():
+	from csvmusic.core.spotify_import import spotify_page_cover
+	page = '<img src="https://cdn.cookielaw.org/logo.png"><meta content="https://image-cdn-ak.spotifycdn.com/image/cover?a=1&amp;b=2" property="og:image">'
+	assert spotify_page_cover(page) == "https://image-cdn-ak.spotifycdn.com/image/cover?a=1&b=2"
+	assert spotify_page_cover('<img src="https://cdn.cookielaw.org/logo.png">') is None
+
+
+def test_embed_cover_is_kept_when_page_has_more_tracks(monkeypatch):
+	from csvmusic.core import spotify_import as module
+	page = module.SpotifyPlaylist("id", "Mix", [{}, {}])
+	embed = module.SpotifyPlaylist("id", "Mix", [{}], cover_url="https://image-cdn-ak.spotifycdn.com/image/cover")
+	monkeypatch.setattr(module, "_fetch_spotify_source_page", lambda *args: page)
+	monkeypatch.setattr(module, "_fetch_embed_source_page", lambda *args: embed)
+	result = module.fetch_spotify_playlist("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M")
+	assert len(result.tracks) == 2
+	assert result.cover_url == embed.cover_url
+
+
 def test_spotify_release_year_handles_known_date_shapes():
 	from csvmusic.core.spotify_import import spotify_release_year
 	for data in ({"date": {"year": 1973}}, {"release_date": "1973-05-01"}, {"releaseDate": {"isoString": "1973-01-01"}}):

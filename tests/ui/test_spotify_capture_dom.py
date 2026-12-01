@@ -8,6 +8,36 @@ from PySide6.QtWebEngineCore import QWebEnginePage
 from csvmusic.ui.spotify_public_scrape import _CAPTURE_SCRIPT
 
 
+@pytest.mark.parametrize("metadata, header, expected", [
+	('<meta property="og:image" content="https://image-cdn-ak.spotifycdn.com/image/playlist">', "", "https://image-cdn-ak.spotifycdn.com/image/playlist"),
+	("", '<img src="https://i.scdn.co/image/header">', "https://i.scdn.co/image/header"),
+	("", '<img src="https://cdn.cookielaw.org/logos/static/ot_company_logo.png">', ""),
+	("", "", ""),
+])
+def test_capture_uses_playlist_art_not_cookie_logo_or_track_art(qt_application, metadata, header, expected):
+	page = QWebEnginePage()
+	loop = QEventLoop()
+	results = []
+	markup = metadata + '<aside><img src="https://i.scdn.co/image/sidebar"></aside><main><header>' + header + '<h1>Mix</h1></header><div data-testid="playlist-tracklist"><div role="row"><img src="https://i.scdn.co/image/song"></div></div></main><img src="https://cdn.cookielaw.org/logo.png">'
+	def capture(_ok):
+		script = _CAPTURE_SCRIPT.replace("__SHOULD_SCROLL__", "false").replace("__MIN_SCROLL_PX__", "650").replace("__SCROLL_MULTIPLIER__", "0")
+		def done(value):
+			results.append(value)
+			loop.quit()
+		page.runJavaScript("document.body.innerHTML = " + json.dumps(markup) + ";" + script, 0, done)
+	page.loadFinished.connect(capture)
+	page.setHtml("<html><body></body></html>")
+	deadline = QTimer()
+	deadline.setSingleShot(True)
+	deadline.timeout.connect(loop.quit)
+	deadline.start(10000)
+	loop.exec()
+	deadline.stop()
+	page.deleteLater()
+	assert results, "Browser capture timed out"
+	assert json.loads(results[0])["playlistCover"] == expected
+
+
 @pytest.mark.parametrize("multiplier,expected_scroll", [(0, 80), (1.4, 230), (-1, 0)])
 def test_capture_excludes_numeric_recommendation_and_sidebar_links(qt_application, multiplier, expected_scroll):
 	page = QWebEnginePage()

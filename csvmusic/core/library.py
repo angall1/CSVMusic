@@ -47,6 +47,30 @@ def load_library(path: str | pathlib.Path) -> dict:
 	return data
 
 
+def ordered_playlists(library: dict, statuses: dict | None = None, errors: dict | None = None) -> list[dict]:
+	"""Non-green first, then newest added/downloaded; retain insertion order for ties."""
+	def priority(item: tuple[int, dict]) -> tuple[bool, float, int]:
+		index, playlist = item
+		timestamp = 0.0
+		for value in [playlist.get("added_at"), *(track.get("last_downloaded_at") for track in playlist.get("tracks", []))]:
+			try:
+				date = datetime.datetime.fromisoformat(str(value or "").replace("Z", "+00:00"))
+				if date.tzinfo is None:
+					date = date.replace(tzinfo=datetime.timezone.utc)
+				timestamp = max(timestamp, date.timestamp())
+			except (ValueError, TypeError, OverflowError):
+				pass
+		key = _playlist_key(playlist)
+		counts = (statuses or {}).get(key, {})
+		attention = bool(
+			not playlist.get("last_scanned_at") or playlist.get("scan_warning")
+			or len(playlist.get("tracks", [])) < (playlist.get("reported_total") or 0)
+			or counts.get("missing") or counts.get("redownload") or (errors or {}).get(key)
+		)
+		return attention, timestamp, index
+	return [playlist for _, playlist in sorted(enumerate(library.get("playlists", [])), key=priority, reverse=True)]
+
+
 def save_library(path: str | pathlib.Path, library: dict) -> None:
 	target = pathlib.Path(path)
 	target.parent.mkdir(parents=True, exist_ok=True)
@@ -109,6 +133,7 @@ def add_playlist_urls(library: dict, values: list[str]) -> tuple[list[dict], lis
 			"source_type": source_type,
 			"url": url,
 			"name": placeholder,
+			"added_at": _now(),
 			"last_scanned_at": None,
 			"reported_total": None,
 			"scan_warning": None,
@@ -148,6 +173,7 @@ def import_csv_playlist(library: dict, path: str | pathlib.Path, *, playlist_nam
 			"url": str(source_path),
 			"csv_path": str(source_path),
 			"name": name,
+			"added_at": _now(),
 			"last_scanned_at": None,
 			"reported_total": None,
 			"scan_warning": None,
@@ -456,6 +482,7 @@ def record_library_download_result(
 			stored["last_error"] = None
 			stored["last_error_at"] = None
 			stored["last_downloaded_at"] = _now()
+			playlist["added_at"] = stored["last_downloaded_at"]
 			stored["downloaded_video_id"] = (match or {}).get("videoId") or stored.get("downloaded_video_id")
 			stored["downloaded_video_title"] = (match or {}).get("title") or stored.get("downloaded_video_title")
 			stored["downloaded_video_publisher"] = (

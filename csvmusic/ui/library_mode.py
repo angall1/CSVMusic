@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from csvmusic.core.library import (
 	add_playlist_urls, edit_library_track, enabled_tracks, export_csv, library_status, library_track_path, load_library,
 	write_library_playlists, use_existing_track_file, import_csv_playlists, merge_playlist_scan, new_library, playlist_by_id, record_library_download_result,
-	rename_library_playlist, save_library,
+	rename_library_playlist, save_library, ordered_playlists,
 )
 from csvmusic.core.log import log
 from csvmusic.core.audio_quality import audio_quality
@@ -39,7 +39,7 @@ from csvmusic.core.apple_music_import import fetch_apple_music_source
 from csvmusic.core.spotify_import import fetch_spotify_playlist
 from csvmusic.core.deezer_import import fetch_deezer_source
 from csvmusic.core.amazon_music_import import fetch_amazon_music_source
-from csvmusic.core.update_check import UpdateInfo, should_check_for_updates, update_check_timestamp
+from csvmusic.core.update_check import UpdateInfo, update_check_timestamp
 from csvmusic.version import APP_VERSION
 
 
@@ -1551,19 +1551,18 @@ class LibraryModeDialog(QDialog):
 	def _start_update_check(self) -> None:
 		if self.update_check_worker is not None and self.update_check_worker.isRunning():
 			return
-		settings = load_settings()
-		if not should_check_for_updates(settings.get("last_update_check_at")):
-			return
-		save_settings({"last_update_check_at": update_check_timestamp()})
 		self.update_check_worker = UpdateCheckWorker(APP_VERSION, self)
 		self.update_check_worker.sig_done.connect(self._on_update_check_finished)
 		self.update_check_worker.start()
 
-	def _on_update_check_finished(self, update: UpdateInfo | None) -> None:
+	def _on_update_check_finished(self, success: bool, update: UpdateInfo | None) -> None:
 		worker = self.update_check_worker
 		self.update_check_worker = None
 		if worker is not None:
 			worker.deleteLater()
+		if not success:
+			return
+		save_settings({"last_update_check_at": update_check_timestamp()})
 		if update is None:
 			return
 		settings = load_settings()
@@ -2768,8 +2767,11 @@ class LibraryModeDialog(QDialog):
 		selected = self._selected_ids() if hasattr(self, "playlist_tree") else set()
 		self.playlist_tree.clear()
 		self.playlist_art_targets.clear()
-		# Library entries are persisted in insertion order; rescans keep that order.
-		playlists = list(reversed(self.library.get("playlists", [])))
+		error_counts = {
+			f"{p.get('platform') or 'spotify'}:{p.get('id')}": self._playlist_error_count(p)
+			for p in self.library.get("playlists", [])
+		}
+		playlists = ordered_playlists(self.library, status.get("playlists", {}), error_counts)
 		for playlist_index, playlist in enumerate(playlists):
 			key = f"{playlist.get('platform') or 'spotify'}:{playlist.get('id')}"
 			counts = status.get("playlists", {}).get(key, {})
@@ -2785,9 +2787,9 @@ class LibraryModeDialog(QDialog):
 			)
 			item = QTreeWidgetItem([""])
 			item.setData(0, Qt.UserRole, key)
-			item.setToolTip(0, f"Last scanned: {last_scan}")
+			item.setToolTip(0, f"Last scanned: {last_scan}\nDate added / last download: {playlist.get('added_at') or 'Not recorded'}")
 			item.setData(0, Qt.UserRole + 2, name)
-			error_count = self._playlist_error_count(playlist)
+			error_count = error_counts.get(key, 0)
 			missing_count = int(counts.get("missing", 0) or 0)
 			item.setData(0, Qt.UserRole + 1, missing_count > 0)
 			redownload_count = int(counts.get("redownload", 0) or 0)

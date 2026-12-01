@@ -5,7 +5,7 @@ from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
 	QCheckBox, QComboBox, QDialog, QFrame, QHeaderView, QHBoxLayout, QLabel, QMessageBox, QProgressBar,
-	QPushButton, QSizePolicy, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+	QPushButton, QSizePolicy, QTabWidget, QToolButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget, QFileDialog,
 )
 
 from csvmusic.core.device_sync import (
@@ -66,6 +66,8 @@ class DeviceSyncDialog(QDialog):
 		self.worker: DeviceSyncWorker | None = None
 		self.playlist_worker: DevicePlaylistReadWorker | None = None
 		self.device_scan_busy = False
+		self.device_catalog = []
+		self.preparing_sync = False
 		self.refresh_after_sync = False
 		self.setWindowTitle("Sync Portable Music Player")
 		self.setMinimumWidth(620)
@@ -208,6 +210,12 @@ class DeviceSyncDialog(QDialog):
 				for track in local_tracks
 			)
 			device_playlist = None if device_playlists is None else device_playlists.get(name.casefold())
+			if device_playlists is not None and self.selected_device and self.selected_device.kind == "hipboy":
+				from csvmusic.core.hipboy_sync import matching_playlist
+				try:
+					device_playlist = matching_playlist(playlist, self.device_catalog)
+				except ValueError:
+					device_playlist = None
 			device_count = getattr(device_playlist, "track_count", None)
 			if device_playlists is None:
 				state = "CHECKING"
@@ -295,7 +303,7 @@ class DeviceSyncDialog(QDialog):
 		self.sync_button.setEnabled(available)
 
 	def _refresh_devices(self) -> None:
-		if self.worker or self.playlist_worker or self.device_scan_busy:
+		if self.worker or self.playlist_worker or self.device_scan_busy or self.preparing_sync:
 			return
 		current_key = self.selected_device.key if self.selected_device else ""
 		devices = discover_devices()
@@ -360,6 +368,7 @@ class DeviceSyncDialog(QDialog):
 		self.playlist_worker.start()
 
 	def _device_playlists_loaded(self, playlists: list) -> None:
+		self.device_catalog = playlists
 		device_playlists = {playlist.name.casefold(): playlist for playlist in playlists}
 		self._populate_library_playlists(device_playlists)
 		for playlist in sorted(playlists, key=lambda entry: entry.name.casefold()):
@@ -392,6 +401,10 @@ class DeviceSyncDialog(QDialog):
 			delete_button.setToolTip(f"Delete playlist '{playlist.name}' from this player")
 			delete_button.setAccessibleName(f"Delete playlist {playlist.name}")
 			delete_button.setFixedSize(36, 34)
+			if self.selected_device and self.selected_device.kind == "hipboy":
+				delete_button.setEnabled(False)
+				delete_button.setToolTip("This player uses music folders; manage removal on the card.")
+				card.setToolTip(playlist.relative_folder)
 			delete_button.setStyleSheet("QToolButton { background: #c00000; color: white; font-size: 15px; padding: 1px; }")
 			delete_button.clicked.connect(lambda _checked=False, name=playlist.name: self._delete_playlist(name))
 			card_layout.addWidget(icon)
@@ -469,16 +482,66 @@ class DeviceSyncDialog(QDialog):
 		)
 		if answer != QMessageBox.Yes:
 			return
+		library = self.library
+		if self.selected_device.kind == "hipboy":
+			self.preparing_sync = True
+			self._set_sync_locked(True)
+			try:
+				destinations = self._choose_music_destinations(playlist_indexes)
+			except Exception as exc:
+				QMessageBox.warning(self, "Choose Destination", str(exc))
+				return
+			finally:
+				self.preparing_sync = False
+				self._set_sync_locked(False)
+			if destinations is None:
+				return
+			library = dict(self.library, device_destinations=destinations)
 		self._set_sync_locked(True)
 		self.progress.setRange(0, 100)
 		self.progress.setValue(0)
 		self.progress.setFormat("Starting sync...")
-		self.worker = DeviceSyncWorker(self.selected_device, self.library, playlist_indexes, self)
+		self.worker = DeviceSyncWorker(self.selected_device, library, playlist_indexes, self)
 		self.worker.progress.connect(self._progress_changed)
 		self.worker.completed.connect(self._sync_completed)
 		self.worker.failed.connect(self._sync_failed)
 		self.worker.finished.connect(self._worker_finished)
 		self.worker.start()
+
+	def _choose_music_destinations(self, indexes: set[int]) -> dict | None:
+		from csvmusic.core.hipboy_sync import matching_playlist, confined
+		from csvmusic.core.downloader import sanitize_name
+		from csvmusic.core.device_sync import _ready_playlists
+		selected = dict(self.library, playlists=[p for i, p in enumerate(self.library.get("playlists", [])) if i in indexes])
+		ready, _ = _ready_playlists(selected)
+		music = self.selected_device.root / "music"
+		destinations = {}
+		for playlist, _tracks in ready:
+			key = f"{playlist.get('platform') or 'spotify'}:{playlist.get('id')}"
+			match = matching_playlist(playlist, self.device_catalog)
+			if match:
+				destinations[key] = match.relative_folder
+				continue
+			name = str(playlist.get("name") or "Playlist")
+			question = QMessageBox(self)
+			question.setWindowTitle("New Playlist Location")
+			question.setText(f"Where should '{name}' go?")
+			question.setInformativeText("A playlist folder will be created in the main music section or inside the subfolder you choose.")
+			main_button = question.addButton("Main section", QMessageBox.AcceptRole)
+			folder_button = question.addButton("Choose subfolder…", QMessageBox.ActionRole)
+			question.addButton(QMessageBox.Cancel)
+			question.exec()
+			if question.clickedButton() is main_button:
+				parent = music
+			elif question.clickedButton() is folder_button:
+				chosen = QFileDialog.getExistingDirectory(self, f"Parent folder for {name}", str(music))
+				if not chosen:
+					return None
+				parent = confined(music, pathlib.Path(chosen))
+			else:
+				return None
+			destinations[key] = confined(music, parent / (sanitize_name(name) or "Playlist")).relative_to(music.resolve()).as_posix()
+		return destinations
 
 	def _progress_changed(self, done: int, total: int, message: str) -> None:
 		percent = round(done * 100 / max(1, total))
@@ -535,7 +598,7 @@ class DeviceSyncDialog(QDialog):
 			QMessageBox.information(self, "Device Ejected", "The portable player was safely ejected.")
 
 	def reject(self) -> None:
-		if self.worker or self.playlist_worker:
+		if self.worker or self.playlist_worker or self.preparing_sync:
 			QMessageBox.information(self, "Device Activity in Progress", "Wait for the current device operation to finish before closing this window.")
 			return
 		super().reject()

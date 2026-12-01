@@ -1,6 +1,7 @@
 # tabs only
 import base64
 import html
+from html.parser import HTMLParser
 import json
 import re
 from dataclasses import dataclass
@@ -88,7 +89,10 @@ def fetch_spotify_playlist(value: str, *, timeout: int = 20, session: requests.S
 		result = _fetch_spotify_source_page(client, url, source, timeout)
 		embed_result = _fetch_embed_source_page(client, source, timeout)
 		if embed_result and len(embed_result.tracks) > len(result.tracks):
+			embed_result.cover_url = embed_result.cover_url or result.cover_url
 			result = embed_result
+		elif embed_result and not result.cover_url:
+			result.cover_url = embed_result.cover_url
 		if not result.warning:
 			return result
 		last_result = result
@@ -148,8 +152,31 @@ def parse_spotify_playlist_page(html_text: str, playlist_id: str) -> SpotifyPlay
 def parse_spotify_page(html_text: str, source: SpotifySource) -> SpotifyPlaylist:
 	state = _extract_initial_state(html_text)
 	if source.type == "album":
-		return _parse_album_state(state, source.id)
-	return _parse_playlist_state(state, source.id)
+		result = _parse_album_state(state, source.id)
+	else:
+		result = _parse_playlist_state(state, source.id)
+	result.cover_url = result.cover_url or spotify_page_cover(html_text)
+	return result
+
+
+def spotify_page_cover(html_text: str) -> str | None:
+	"""Read explicitly declared page artwork, never arbitrary page images."""
+	class MetadataParser(HTMLParser):
+		def __init__(self):
+			super().__init__()
+			self.images = {}
+
+		def handle_starttag(self, tag, attrs):
+			values = dict(attrs)
+			key = values.get("property") or values.get("name")
+			if tag == "meta" and key in ("og:image", "twitter:image"):
+				url = values.get("content") or ""
+				if url.startswith("https://"):
+					self.images[key] = url
+
+	parser = MetadataParser()
+	parser.feed(html_text)
+	return parser.images.get("og:image") or parser.images.get("twitter:image")
 
 
 def parse_spotify_embed_page(html_text: str, source: SpotifySource) -> SpotifyPlaylist:

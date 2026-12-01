@@ -28,7 +28,7 @@ _FORCE_FALLBACK_MIN_SCORE = 0.45
 
 
 class UpdateCheckWorker(QThread):
-	sig_done = Signal(object)
+	sig_done = Signal(bool, object)
 
 	def __init__(self, current_version: str, parent: QObject | None = None):
 		super().__init__(parent)
@@ -40,7 +40,9 @@ class UpdateCheckWorker(QThread):
 			update = fetch_available_update(self.current_version)
 		except Exception as exc:
 			log(f"update check unavailable: {exc}")
-		self.sig_done.emit(update)
+			self.sig_done.emit(False, None)
+			return
+		self.sig_done.emit(True, update)
 
 class MusicURLImportWorker(QThread):
 	sig_done = Signal(bool, dict, str)
