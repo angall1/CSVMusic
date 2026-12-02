@@ -17,7 +17,7 @@ MonoMusic accepts playlist and album links from supported music services, or a p
 
 # Download
 
-MonoMusic is currently distributed as source; this fork has not published its own installer archives yet. The original CSVMusic binaries belong to the upstream project and are not MonoMusic releases. For the upstream project and its release history, see the [original CSVMusic repository](https://github.com/angall1/CSVMusic).
+MonoMusic is currently distributed as source at [aaingu/MonoMusic](https://github.com/aaingu/MonoMusic); this fork has not published its own installer archives yet. The original CSVMusic binaries belong to the upstream project and are not MonoMusic releases. For the upstream project and its release history, see the [original CSVMusic repository](https://github.com/angall1/CSVMusic).
 
 ### Download and security diagnostics
 
