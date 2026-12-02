@@ -32,7 +32,7 @@ def validate_output_folder(value: str | pathlib.Path) -> pathlib.Path:
 	try:
 		path.mkdir(parents=True, exist_ok=True)
 	except OSError as exc:
-		raise OutputFolderError(f"CSVMusic could not create the output folder: {exc}") from exc
+		raise OutputFolderError(f"MonoMusic could not create the output folder: {exc}") from exc
 	if not path.is_dir():
 		raise OutputFolderError("The selected output path is not a folder.")
 
@@ -47,7 +47,7 @@ def validate_output_folder(value: str | pathlib.Path) -> pathlib.Path:
 			delete=False,
 		) as handle:
 			probe = pathlib.Path(handle.name)
-			handle.write(b"CSVMusic output folder test\n")
+			handle.write(b"MonoMusic output folder test\n")
 			handle.flush()
 			os.fsync(handle.fileno())
 		renamed = probe.with_suffix(".renamed")
@@ -56,7 +56,7 @@ def validate_output_folder(value: str | pathlib.Path) -> pathlib.Path:
 		return path
 	except OSError as exc:
 		raise OutputFolderError(
-			"CSVMusic cannot safely create, rename, and remove files in the selected output "
+			"MonoMusic cannot safely create, rename, and remove files in the selected output "
 			f"folder. Check its permissions or choose another folder. Details: {exc}"
 		) from exc
 	finally:

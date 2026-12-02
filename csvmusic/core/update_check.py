@@ -29,7 +29,7 @@ def update_check_timestamp() -> str:
 def fetch_available_update(current_version: str, *, timeout: float = 8.0) -> UpdateInfo | None:
 	response = requests.get(
 		LATEST_RELEASE_URL,
-		headers={"Accept": "application/vnd.github+json", "User-Agent": f"CSVMusic/{current_version}"},
+		headers={"Accept": "application/vnd.github+json", "User-Agent": f"MonoMusic/{current_version}"},
 		timeout=timeout,
 	)
 	response.raise_for_status()

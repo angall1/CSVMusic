@@ -41,7 +41,7 @@ def load_library(path: str | pathlib.Path) -> dict:
 	with pathlib.Path(path).open("r", encoding="utf-8") as handle:
 		data = json.load(handle)
 	if not isinstance(data, dict) or data.get("version") != LIBRARY_VERSION:
-		raise ValueError("This is not a supported CSVMusic library file.")
+		raise ValueError("This is not a supported MonoMusic library file.")
 	if not isinstance(data.get("playlists"), list):
 		raise ValueError("The library playlist list is invalid.")
 	return data

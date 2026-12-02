@@ -24,7 +24,7 @@ tmp_ytdlp_test/
 # PyInstaller outputs
 *.spec
 !Spotify2Media.spec
-!CSVMusic.spec
+!MonoMusic.spec
 
 # Executables and binaries
 *.exe

@@ -77,7 +77,7 @@ def emit_manifest(library_path: pathlib.Path, playlist_name: str) -> int:
 def main() -> int:
 	if hasattr(sys.stdout, "reconfigure"):
 		sys.stdout.reconfigure(encoding="utf-8")
-	parser = argparse.ArgumentParser(description="Emit a libgpod-compatible CSVMusic playlist manifest.")
+	parser = argparse.ArgumentParser(description="Emit a libgpod-compatible MonoMusic playlist manifest.")
 	parser.add_argument("library", type=pathlib.Path)
 	parser.add_argument("playlist")
 	args = parser.parse_args()

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Headless CSVMusic: runs the Qt-free CLI (python -m csvmusic.download_csv).
+# Headless MonoMusic: runs the Qt-free CLI (python -m csvmusic.download_csv).
 # Multi-arch: every base image below is published for linux/amd64 and linux/arm64.
 ARG PYTHON_VERSION=3.12
 ARG DENO_VERSION=2.9.4

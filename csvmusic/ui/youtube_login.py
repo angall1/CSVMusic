@@ -39,7 +39,7 @@ class YouTubeLoginDialog(QDialog):
 		layout = QVBoxLayout(self)
 		instructions = QLabel(
 			"Open a dedicated Firefox window, sign into YouTube, then close that browser window. "
-			"CSVMusic will import its YouTube cookies automatically—no manual export.\n\n"
+			"MonoMusic will import its YouTube cookies automatically—no manual export.\n\n"
 			"Your normal browser profile is not read. Your password stays on Google's page. "
 			"The dedicated profile and cookies stay on this computer; treat them as account credentials. "
 			"Only use this account for YouTube in the dedicated window.\n\n"
@@ -102,7 +102,7 @@ class YouTubeLoginDialog(QDialog):
 
 	def reject(self) -> None:
 		if self.browser.state() != QProcess.NotRunning or (self.worker and self.worker.isRunning()):
-			self.status.setText("Close the dedicated Firefox window first. CSVMusic will finish importing before closing.")
+			self.status.setText("Close the dedicated Firefox window first. MonoMusic will finish importing before closing.")
 			return
 		super().reject()
 

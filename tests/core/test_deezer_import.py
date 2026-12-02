@@ -53,5 +53,5 @@ class _PartialSession:
 def test_fetch_deezer_warns_when_partial():
 	source = fetch_deezer_source("https://www.deezer.com/playlist/123", session=_PartialSession())
 
-	assert "Deezer only let CSVMusic load 1 of 2 playlist tracks from this link" in source.warning
+	assert "Deezer only let MonoMusic load 1 of 2 playlist tracks from this link" in source.warning
 	assert "Export the playlist as a CSV file" in source.warning

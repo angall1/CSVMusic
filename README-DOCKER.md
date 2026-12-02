@@ -1,6 +1,8 @@
-# CSVMusic in Docker (headless)
+# MonoMusic in Docker (headless)
 
-Run CSVMusic's CSV downloader on a home server or NAS, with no desktop and no Qt. The image wraps the existing CLI (`python -m csvmusic.download_csv`): CSV → YouTube Music match → download → tag (title, artist, album, year, cover art) → `.m3u8` playlist.
+Run MonoMusic's CSV downloader on a home server or NAS, with no desktop and no Qt. The image wraps the existing CLI (`python -m csvmusic.download_csv`): CSV → YouTube Music match → download → tag (title, artist, album, year, cover art) → `.m3u8` playlist.
+
+This headless workflow is inherited from CSVMusic. The clone command below intentionally points to the original upstream repository; MonoMusic does not have a published fork URL yet.
 
 The image targets `linux/amd64` and `linux/arm64`. CI builds and smoke-tests both architectures; Raspberry Pi hardware itself is not tested. It contains Python, FFmpeg and Deno, which yt-dlp needs for YouTube.
 

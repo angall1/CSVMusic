@@ -1,15 +1,17 @@
-# CSVMusic on Linux
+# MonoMusic on Linux
 
-Extract the release archive, open a terminal in the extracted `CSVMusic` folder, and run:
+These startup notes apply to MonoMusic bundles built from this source checkout. The fork has not published release archives yet.
+
+After building or downloading a MonoMusic release archive, extract it and open a terminal in the extracted `MonoMusic` folder, and run:
 
 ```bash
-chmod +x CSVMusic yt-dlp
-./CSVMusic
+chmod +x MonoMusic yt-dlp
+./MonoMusic
 ```
 
 ## Qt reports that the `xcb` platform plugin could not be initialized
 
-CSVMusic uses Qt's graphical desktop integration. On Ubuntu 24.04, Zorin OS 18, and related Debian-based distributions, install the XCB cursor runtime and retry:
+MonoMusic uses Qt's graphical desktop integration. On Ubuntu 24.04, Zorin OS 18, and related Debian-based distributions, install the XCB cursor runtime and retry:
 
 ```bash
 sudo apt update

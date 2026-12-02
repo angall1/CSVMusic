@@ -47,7 +47,7 @@ class YouTubePopupDialog(QDialog):
 		self.worker = None
 		self.cancelled = False
 		layout = QVBoxLayout(self)
-		note = QLabel("Sign in on Google's page below. CSVMusic stores only YouTube cookies locally and checks whether YouTube recognizes your login. Google may block this embedded browser; if so, use the fallback in Settings. No verification or security warnings are bypassed.")
+		note = QLabel("Sign in on Google's page below. MonoMusic stores only YouTube cookies locally and checks whether YouTube recognizes your login. Google may block this embedded browser; if so, use the fallback in Settings. No verification or security warnings are bypassed.")
 		note.setWordWrap(True)
 		layout.addWidget(note)
 		self.address = QLabel()
