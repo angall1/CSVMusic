@@ -1,4 +1,4 @@
-# Headless CSVMusic. Usage (see README-DOCKER.md):
+# Headless MonoMusic. Usage (see README-DOCKER.md):
 #   docker compose build
 #   docker compose run --rm csvmusic --csv "/in/My Playlist.csv" --out /out --format mp3
 services:

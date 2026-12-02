@@ -19,7 +19,7 @@ DENO = ROOT / 'resources' / 'deno' / deno_platform / deno_name
 if DENO.exists():
     binaries.append((str(DENO), f'deno/{deno_platform}'))
 hiddenimports = []
-# PyInstaller's Qt hooks follow the PySide6 modules imported by CSVMusic.
+# PyInstaller's Qt hooks follow the PySide6 modules imported by MonoMusic.
 # Collecting all of PySide6 also bundles unused 3D, Bluetooth, PDF, Charts,
 # QML, and designer components, adding hundreds of megabytes to the release.
 tmp_ret = collect_all('yt_dlp')
@@ -51,7 +51,7 @@ exe = EXE(
     pyz,
     a.scripts,
     [],
-    name='CSVMusic',
+    name='MonoMusic',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -75,14 +75,14 @@ bundle = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name='CSVMusic',
+    name='MonoMusic',
 )
 
 if sys.platform.startswith('darwin'):
     app = BUNDLE(
         bundle,
-        name='CSVMusic.app',
+        name='MonoMusic.app',
         icon=str(MAC_ICON) if MAC_ICON.exists() else None,
-        bundle_identifier='com.angall1.csvmusic',
+        bundle_identifier='com.aaingu.monomusic',
         info_plist={'LSMinimumSystemVersion': '12.0'},
     )

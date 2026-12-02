@@ -25,14 +25,24 @@ from csvmusic.core.track_output import expected_track_path, plan_track_outputs
 from csvmusic.core.paths import app_icon_path, resource_base
 from csvmusic.ui.workers import PipelineWorker, SingleDownloadWorker, CookiesCheckWorker, AlternativesFetchWorker, MusicURLImportWorker, UpdateCheckWorker
 from csvmusic.ui.library_mode import LibraryModeDialog
+from csvmusic.ui.theme import (
+	APP_NAME,
+	CREATOR_NAME,
+	CREATOR_REPO_URL,
+	DARK_SIDE_GREETING,
+	load_body_font,
+	load_mono_font,
+	monomusic_icon,
+	monomusic_mark_pixmap,
+)
 from csvmusic.version import APP_VERSION
 from csvmusic.core.browsers import list_profiles
 from csvmusic.core.youtube_url import YouTubeVideoUrlError, parse_youtube_video_id
 from csvmusic.core.library import record_library_download_result
 
-YELLOW = QColor(255, 244, 179)   # soft yellow
-RED = QColor(255, 205, 210)      # soft red
-GREEN = QColor(200, 230, 201)    # soft green
+YELLOW = QColor(44, 44, 40)      # monochrome review highlight
+RED = QColor(36, 34, 34)         # monochrome error highlight
+GREEN = QColor(28, 28, 26)       # monochrome completed highlight
 
 class ResumeLocationDialog(QDialog):
 	"""Select either a directory or an M3U playlist in one browser."""
@@ -230,11 +240,11 @@ class NotchedSlider(QWidget):
 		painter.setRenderHint(QPainter.Antialiasing, False)
 		groove = self._groove_rect()
 		handle = self._handle_rect()
-		panel = QColor("#d4d0c8") if self.isEnabled() else QColor("#c0c0c0")
-		shadow = QColor("#808080")
-		dark = QColor("#404040")
-		light = QColor("#ffffff")
-		tick = QColor("#6c6c6c") if self.isEnabled() else QColor("#9a9a9a")
+		panel = QColor("#1c1c1a") if self.isEnabled() else QColor("#161615")
+		shadow = QColor("#353532")
+		dark = QColor("#2a2a28")
+		light = QColor("#4a4a45")
+		tick = QColor("#787872") if self.isEnabled() else QColor("#4a4a45")
 
 		painter.fillRect(groove, panel)
 		painter.setPen(QPen(dark, 1))
@@ -244,7 +254,7 @@ class NotchedSlider(QWidget):
 		painter.drawLine(groove.left(), groove.bottom(), groove.right(), groove.bottom())
 		painter.drawLine(groove.right(), groove.top(), groove.right(), groove.bottom())
 		filled = QRect(groove.left() + 1, groove.top() + 1, max(0, handle.center().x() - groove.left() - 1), max(1, groove.height() - 1))
-		painter.fillRect(filled, QColor("#000080") if self.isEnabled() else shadow)
+		painter.fillRect(filled, QColor("#f4f4f1") if self.isEnabled() else shadow)
 
 		painter.setPen(QPen(tick, 1))
 		step = max(1, self._tick_interval)
@@ -253,7 +263,7 @@ class NotchedSlider(QWidget):
 			painter.drawLine(x, groove.top() - 6, x, groove.top() - 2)
 			painter.drawLine(x, groove.bottom() + 2, x, groove.bottom() + 6)
 
-		painter.fillRect(handle, QColor("#b8b4ac") if self._pressed else panel)
+		painter.fillRect(handle, QColor("#d4d4ce") if self._pressed else QColor("#f4f4f1"))
 		painter.setPen(QPen(dark if self._pressed else light, 1))
 		painter.drawLine(handle.left(), handle.top(), handle.right(), handle.top())
 		painter.drawLine(handle.left(), handle.top(), handle.left(), handle.bottom())
@@ -277,11 +287,11 @@ class RetroRadioButton(QRadioButton):
 	def paintEvent(self, _event) -> None:
 		painter = QPainter(self)
 		painter.setRenderHint(QPainter.Antialiasing, False)
-		panel = QColor("#d4d0c8")
-		light = QColor("#ffffff")
-		dark = QColor("#404040")
-		shadow = QColor("#808080")
-		text_color = QColor("#000000") if self.isEnabled() else QColor("#808080")
+		panel = QColor("#161615")
+		light = QColor("#4a4a45")
+		dark = QColor("#2a2a28")
+		shadow = QColor("#6b6b66")
+		text_color = QColor("#f4f4f1") if self.isEnabled() else QColor("#6b6b66")
 		indicator = 18
 		left = 2
 		top = max(2, (self.height() - indicator) // 2)
@@ -300,7 +310,7 @@ class RetroRadioButton(QRadioButton):
 		if self.isChecked():
 			dot = rect.adjusted(4, 4, -4, -4)
 			painter.setPen(Qt.NoPen)
-			painter.setBrush(QColor("#101010"))
+			painter.setBrush(QColor("#f4f4f1"))
 			painter.drawEllipse(dot)
 
 		text_x = rect.right() + 11
@@ -318,10 +328,10 @@ class MainWindow(QMainWindow):
 	def __init__(self):
 		super().__init__()
 		self._scale = self._compute_scale_factor()
-		self.setWindowTitle("CSVMusic")
+		self.setWindowTitle(f"{APP_NAME} — Legacy Mode")
 		min_w, min_h = self._clamp_to_screen(760, 520)
 		self.setMinimumSize(min_w, min_h)
-		init_w, init_h = self._clamp_to_screen(self._px(980), self._px(640))
+		init_w, init_h = self._clamp_to_screen(self._px(980), self._px(660))
 		self.resize(max(min_w, init_w), max(min_h, init_h))
 
 		self.worker: PipelineWorker | None = None
@@ -344,42 +354,22 @@ class MainWindow(QMainWindow):
 		self._allow_path_persist = False
 		self.cookie_check_worker: CookiesCheckWorker | None = None
 		self.update_check_worker: UpdateCheckWorker | None = None
-		icon_p = app_icon_path()
-		if icon_p:
-			self.setWindowIcon(QIcon(str(icon_p)))
+		self.setWindowIcon(monomusic_icon(128))
 		self._row_icon_size = self._px(28)
-		self._default_track_icon = QIcon()
-		if icon_p:
-			pm = QPixmap(str(icon_p))
-			if not pm.isNull():
-				self._default_track_icon = QIcon(pm.scaled(
-					self._row_icon_size,
-					self._row_icon_size,
-					Qt.KeepAspectRatio,
-					Qt.SmoothTransformation
-				))
+		self._default_track_icon = QIcon(monomusic_mark_pixmap(self._row_icon_size, inverted=True))
 
 		root = QWidget(self); self.setCentralWidget(root)
 		vl = QVBoxLayout(root)
 		vl.setSpacing(self._px(8))
-		win_base = "#c0c0c0"
-		win_panel = "#d4d0c8"
-		win_text = "#000000"
-		win_light = "#ffffff"
-		win_shadow = "#808080"
-		win_dark = "#404040"
-		progress_chunk = "#000080"
-		font_candidate = "MS Sans Serif"
-		fonts_dir = resource_base() / "fonts"
-		vcr_path = fonts_dir / "VCR_OSD_MONO.ttf"
-		if vcr_path.exists():
-			font_id = QFontDatabase.addApplicationFont(str(vcr_path))
-			if font_id != -1:
-				families = QFontDatabase.applicationFontFamilies(font_id)
-				if families:
-					font_candidate = families[0]
-		self._retro_font_family = font_candidate if font_candidate in QFontDatabase().families() else "Tahoma"
-		self._readable_font_family = self._pick_readable_font_family()
+		win_base = "#0d0d0c"
+		win_panel = "#161615"
+		win_text = "#f4f4f1"
+		win_light = "#2e2e2b"
+		win_shadow = "#262624"
+		win_dark = "#3e3e3a"
+		progress_chunk = "#f4f4f1"
+		self._retro_font_family = load_body_font()
+		self._readable_font_family = load_body_font()
 		self._default_pt = max(self.font().pointSize(), 9)
 		self._root_widget = root
 		self._base_stylesheet_template = f"""
@@ -389,127 +379,88 @@ class MainWindow(QMainWindow):
 				font-family: '__FONT_FAMILY__';
 			}}
 			QLineEdit, QComboBox, QTableWidget {{
-				background-color: {win_panel};
+				background-color: #111110;
 				color: {win_text};
-				border-top: {self._px(2)}px solid {win_light};
-				border-left: {self._px(2)}px solid {win_light};
-				border-right: {self._px(2)}px solid {win_shadow};
-				border-bottom: {self._px(2)}px solid {win_shadow};
-				selection-background-color: #000080;
-				selection-color: #ffffff;
+				border: 1px solid {win_light};
+				border-radius: {self._px(6)}px;
+				padding: {self._px(3)}px {self._px(6)}px;
+				selection-background-color: #f4f4f1;
+				selection-color: #0d0d0c;
 			}}
 			QTableWidget QHeaderView::section {{
 				background-color: {win_panel};
-				color: {win_text};
-				border: {self._px(1)}px solid {win_shadow};
+				color: #c8c8c2;
+				border: 1px solid {win_shadow};
 			}}
-			QScrollBar {{ background: {win_panel}; }}
+			QScrollBar {{ background: #111110; }}
 			QPushButton {{
-				background-color: {win_panel};
+				background-color: #1e1e1c;
 				color: {win_text};
-				border-top: {self._px(2)}px solid {win_light};
-				border-left: {self._px(2)}px solid {win_light};
-				border-right: {self._px(2)}px solid {win_dark};
-				border-bottom: {self._px(2)}px solid {win_dark};
+				border: 1px solid {win_dark};
+				border-radius: {self._px(6)}px;
 				padding: {self._px(4)}px {self._px(12)}px;
 				min-height: {self._px(18)}px;
 			}}
+			QPushButton:hover {{
+				background-color: #282825;
+			}}
 			QPushButton:disabled {{
-				color: #808080;
-				border-top: {self._px(2)}px solid {win_light};
-				border-left: {self._px(2)}px solid {win_light};
-				border-right: {self._px(2)}px solid {win_shadow};
-				border-bottom: {self._px(2)}px solid {win_shadow};
+				color: #666661;
+				background-color: #151514;
+				border: 1px solid #242422;
 			}}
 			QPushButton:pressed {{
-				border-top: {self._px(2)}px solid {win_dark};
-				border-left: {self._px(2)}px solid {win_dark};
-				border-right: {self._px(2)}px solid {win_light};
-				border-bottom: {self._px(2)}px solid {win_light};
+				background-color: #131312;
+				border-color: #f4f4f1;
 			}}
 			QToolButton {{
-				background-color: {win_panel};
+				background-color: #1e1e1c;
 				color: {win_text};
-				border-top: {self._px(2)}px solid {win_light};
-				border-left: {self._px(2)}px solid {win_light};
-				border-right: {self._px(2)}px solid {win_dark};
-				border-bottom: {self._px(2)}px solid {win_dark};
+				border: 1px solid {win_dark};
+				border-radius: {self._px(6)}px;
 				padding: {self._px(4)}px {self._px(10)}px;
 				min-height: {self._px(18)}px;
 			}}
 			QToolButton:pressed, QToolButton:checked {{
-				border-top: {self._px(2)}px solid {win_dark};
-				border-left: {self._px(2)}px solid {win_dark};
-				border-right: {self._px(2)}px solid {win_light};
-				border-bottom: {self._px(2)}px solid {win_light};
-				padding-left: {self._px(11)}px;
-				padding-top: {self._px(5)}px;
-				padding-right: {self._px(9)}px;
-				padding-bottom: {self._px(3)}px;
+				background-color: #f4f4f1;
+				color: #0d0d0c;
+				border-color: #f4f4f1;
 			}}
 			QToolButton:disabled {{
-				color: #808080;
-				border-top: {self._px(2)}px solid {win_light};
-				border-left: {self._px(2)}px solid {win_light};
-				border-right: {self._px(2)}px solid {win_shadow};
-				border-bottom: {self._px(2)}px solid {win_shadow};
+				color: #666661;
+				background-color: #151514;
+				border: 1px solid #242422;
 			}}
 			QCheckBox, QRadioButton {{
 				color: {win_text};
 			}}
-			QRadioButton::indicator {{
-				width: {self._px(14)}px;
-				height: {self._px(14)}px;
-				border-top: {self._px(2)}px solid {win_light};
-				border-left: {self._px(2)}px solid {win_light};
-				border-right: {self._px(2)}px solid {win_dark};
-				border-bottom: {self._px(2)}px solid {win_dark};
-				background-color: {win_panel};
-				border-radius: {self._px(7)}px;
-			}}
-			QRadioButton::indicator:checked {{
-				background-color: {win_panel};
-				image: none;
-				border-top: {self._px(2)}px solid {win_dark};
-				border-left: {self._px(2)}px solid {win_dark};
-				border-right: {self._px(2)}px solid {win_light};
-				border-bottom: {self._px(2)}px solid {win_light};
-			}}
 			QProgressBar {{
-				background-color: {win_panel};
+				background-color: #111110;
 				color: {win_text};
-				border-top: {self._px(2)}px solid {win_light};
-				border-left: {self._px(2)}px solid {win_light};
-				border-right: {self._px(2)}px solid {win_shadow};
-				border-bottom: {self._px(2)}px solid {win_shadow};
+				border: 1px solid {win_light};
+				border-radius: {self._px(6)}px;
 				height: {self._px(18)}px;
 			}}
 			QProgressBar::chunk {{
 				background-color: {progress_chunk};
+				border-radius: {self._px(4)}px;
 			}}
 			QSlider::groove:horizontal {{
-				background-color: #8b877f;
-				border-top: {self._px(1)}px solid {win_dark};
-				border-left: {self._px(1)}px solid {win_dark};
-				border-right: {self._px(1)}px solid {win_light};
-				border-bottom: {self._px(1)}px solid {win_light};
+				background-color: #2e2e2b;
 				height: {self._px(4)}px;
 				margin: {self._px(10)}px 0 {self._px(8)}px 0;
 			}}
 			QSlider::handle:horizontal {{
-				background-color: {win_light};
-				border-top: {self._px(2)}px solid {win_light};
-				border-left: {self._px(2)}px solid {win_light};
-				border-right: {self._px(2)}px solid {win_dark};
-				border-bottom: {self._px(2)}px solid {win_dark};
-				width: {self._px(8)}px;
+				background-color: #f4f4f1;
+				border: 1px solid #0d0d0c;
+				width: {self._px(10)}px;
 				margin: {self._px(-10)}px 0 {self._px(-10)}px 0;
 			}}
 			QSlider::sub-page:horizontal {{
-				background-color: #8b877f;
+				background-color: #f4f4f1;
 			}}
 			QSlider::add-page:horizontal {{
-				background-color: #8b877f;
+				background-color: #2e2e2b;
 			}}
 		"""
 		retro_font_family = self._retro_font_family
@@ -520,29 +471,23 @@ class MainWindow(QMainWindow):
 
 		# ── Title header: icon + name ────────────────────────────────────────────
 		title_row = QHBoxLayout()
-		title_row.setSpacing(self._px(8))
+		title_row.setSpacing(self._px(10))
 		logo = QLabel()
-		icon_path = app_icon_path()
-		if icon_path:
-			pm = QPixmap(str(icon_path))
-			if not pm.isNull():
-				logo_size = self._px(40)
-				logo.setPixmap(pm.scaled(logo_size, logo_size, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-				logo.setFixedSize(logo_size, logo_size)
-				logo.setStyleSheet("background: transparent;")
-		else:
-			logo.setFixedSize(self._px(40), self._px(40))
+		logo_size = self._px(36)
+		logo.setPixmap(monomusic_mark_pixmap(logo_size, inverted=True))
+		logo.setFixedSize(logo_size, logo_size)
+		logo.setStyleSheet("background: transparent;")
 		logo.setAlignment(Qt.AlignCenter)
 		title_block = QVBoxLayout()
 		title_block.setSpacing(0)
-		title_label = QLabel("CSVMusic")
+		title_label = QLabel("monomusic.")
 		title_font = QFont(retro_font_family, default_pt + 6, QFont.Bold)
 		title_label.setFont(title_font)
-		title_label.setStyleSheet("color: #000000;")
+		title_label.setStyleSheet("color: #f4f4f1;")
 		title_label.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
-		tagline = QLabel("CSV playlist downloader")
-		tagline.setFont(QFont(retro_font_family, default_pt + 1))
-		tagline.setStyleSheet("color: #404040;")
+		tagline = QLabel(f"Legacy Mode · {DARK_SIDE_GREETING}")
+		tagline.setFont(QFont(load_mono_font(), max(8, default_pt - 1)))
+		tagline.setStyleSheet("color: #969690;")
 		title_block.addWidget(title_label)
 		title_block.addWidget(tagline)
 		title_row.addWidget(logo)
@@ -640,8 +585,8 @@ class MainWindow(QMainWindow):
 			"2. Choose the service your playlist comes from, such as Spotify, Apple Music, YouTube Music, Deezer, or another supported source.",
 			"3. Paste the playlist link or connect the service if TuneMyMusic asks for access.",
 			"4. Choose Export to File, then export as CSV.",
-			"5. Back in CSVMusic, select Choose > CSV File and load the exported CSV.",
-			"Spotify note: public Spotify playlist links often expose only the first 100 tracks to CSVMusic. If you see that warning, use this CSV workflow for the full playlist.",
+			f"5. Back in {APP_NAME}, select Choose > CSV File and load the exported CSV.",
+			f"Spotify note: public Spotify playlist links often expose only the first 100 tracks to {APP_NAME}. If you see that warning, use this CSV workflow for the full playlist.",
 		):
 			tunemymusic_label = QLabel(line)
 			tunemymusic_label.setFont(QFont(retro_font_family, default_pt + 1))
@@ -664,7 +609,7 @@ class MainWindow(QMainWindow):
 		tips_layout.setSpacing(self._px(6))
 		for line in (
 			"• Direct links support Spotify, Apple Music, YouTube Music, YouTube, SoundCloud, Deezer, and Amazon Music.",
-			"• If any site cannot expose every track, CSVMusic displays a partial-import warning. CSV import is the reliable fallback.",
+			f"• If any site cannot expose every track, {APP_NAME} displays a partial-import warning. CSV import is the reliable fallback.",
 			"• Use EQUALIZER for volume matching, gain, bass, or treble changes.",
 			"• Use RESUME PLAYLIST when a playlist folder already contains some downloaded songs.",
 			"• RESUME PLAYLIST accepts the original playlist URL or CSV plus a folder or that playlist's .m3u/.m3u8 file.",
@@ -690,7 +635,7 @@ class MainWindow(QMainWindow):
 		load_layout.addWidget(load_heading)
 		load_note = QLabel(
 			"Load the original playlist from a public link or CSV, then select the location containing its existing songs. "
-			"CSVMusic will queue only the missing tracks."
+			f"{APP_NAME} will queue only the missing tracks."
 		)
 		load_note.setWordWrap(True)
 		load_note.setFont(QFont(retro_font_family, default_pt + 1))
@@ -737,7 +682,7 @@ class MainWindow(QMainWindow):
 		source_layout.addLayout(load_row_source)
 		load_hint = QLabel(
 			"Choose either the folder containing the existing songs or an .m3u/.m3u8 playlist file. "
-			"CSVMusic will locate the playlist folder and scan it for completed tracks."
+			f"{APP_NAME} will locate the playlist folder and scan it for completed tracks."
 		)
 		load_hint.setFont(QFont(retro_font_family, default_pt + 1))
 		load_hint.setWordWrap(True)
@@ -759,7 +704,7 @@ class MainWindow(QMainWindow):
 		load_action_row.addStretch(1)
 		action_layout.addLayout(load_action_row)
 		load_warning = QLabel(
-			"CSVMusic compares the loaded playlist with files in the selected folder using the current MP3, M4A, or Opus format."
+			f"{APP_NAME} compares the loaded playlist with files in the selected folder using the current MP3, M4A, or Opus format."
 		)
 		load_warning.setFont(QFont(retro_font_family, default_pt))
 		load_warning.setWordWrap(True)
@@ -955,7 +900,7 @@ class MainWindow(QMainWindow):
 		self.cb_force_download.setFont(QFont(retro_font_family, default_pt + 1, QFont.Bold))
 		self.cb_force_download.toggled.connect(lambda _=None: self._persist_settings())
 		audio_layout.addWidget(self.cb_force_download)
-		force_note = QLabel("If no confident match is found, CSVMusic will still download the best result from YouTube / YouTube Music and mark that row in yellow.")
+		force_note = QLabel(f"If no confident match is found, {APP_NAME} will still download the best result from YouTube / YouTube Music and flag that row for review.")
 		force_note.setWordWrap(True)
 		force_note.setFont(QFont(retro_font_family, default_pt))
 		audio_layout.addWidget(force_note)
@@ -1265,6 +1210,26 @@ class MainWindow(QMainWindow):
 		res_layout.addLayout(self.resolve_items_layout)
 		vl.addWidget(self.resolve_box)
 
+		footer_bar = QFrame()
+		footer_bar.setObjectName("footerBar")
+		footer_layout = QHBoxLayout(footer_bar)
+		footer_layout.setContentsMargins(self._px(6), self._px(6), self._px(6), self._px(2))
+		mono_font = load_mono_font()
+		footer_left = QLabel(f"{APP_NAME.upper()}  ·  {DARK_SIDE_GREETING.upper()}")
+		footer_left.setFont(QFont(mono_font, 8))
+		footer_left.setStyleSheet("color: #787872; letter-spacing: 0.9px;")
+		footer_right = QLabel(
+			f'ORIGINALLY <a href="{CREATOR_REPO_URL}" style="color:#f4f4f1;text-decoration:underline;">CSVMUSIC</a> BY {CREATOR_NAME.upper()}'
+		)
+		footer_right.setFont(QFont(mono_font, 8))
+		footer_right.setStyleSheet("color: #969690; letter-spacing: 0.7px;")
+		footer_right.setTextFormat(Qt.RichText)
+		footer_right.setOpenExternalLinks(True)
+		footer_layout.addWidget(footer_left)
+		footer_layout.addStretch(1)
+		footer_layout.addWidget(footer_right)
+		vl.addWidget(footer_bar)
+
 		self._load_last_session()
 		QTimer.singleShot(1500, self._start_update_check)
 
@@ -1289,13 +1254,13 @@ class MainWindow(QMainWindow):
 		if settings.get("skipped_update_version") == update.version:
 			return
 		message = QMessageBox(self)
-		message.setWindowTitle("Update Available")
+		message.setWindowTitle("Upstream CSVMusic Update Available")
 		message.setIcon(QMessageBox.Information)
-		message.setText(f"CSVMusic {update.version} is available.")
+		message.setText(f"CSVMusic {update.version} is available upstream.")
 		message.setInformativeText(
-			f"You are currently running CSVMusic {APP_VERSION}. Would you like to open the download page?"
+			f"MonoMusic {APP_VERSION} is maintained separately. View the upstream CSVMusic release notes?"
 		)
-		download_button = message.addButton("Download Update", QMessageBox.AcceptRole)
+		download_button = message.addButton("View Upstream Release", QMessageBox.AcceptRole)
 		message.addButton("Remind Me Later", QMessageBox.RejectRole)
 		skip_button = message.addButton("Skip This Version", QMessageBox.DestructiveRole)
 		message.exec()
@@ -1818,7 +1783,7 @@ class MainWindow(QMainWindow):
 			QMessageBox.warning(
 				self,
 				"Could Not Open Link",
-				f"CSVMusic could not open this link automatically:\n{url}\n\nOpen it manually in your browser."
+				f"{APP_NAME} could not open this link automatically:\n{url}\n\nOpen it manually in your browser."
 			)
 
 	def _collect_tracks_preview(self, csv_path: str | None = None) -> List[dict]:
@@ -2057,11 +2022,11 @@ class MainWindow(QMainWindow):
 		self.lbl_cookie_status.setVisible(True)
 		self.lbl_cookie_status.setText(text)
 		if ok is True:
-			self.lbl_cookie_status.setStyleSheet("color: #006400")
+			self.lbl_cookie_status.setStyleSheet("color: #f4f4f1")
 		elif ok is False:
-			self.lbl_cookie_status.setStyleSheet("color: #8B0000")
+			self.lbl_cookie_status.setStyleSheet("color: #b8b8b2")
 		else:
-			self.lbl_cookie_status.setStyleSheet("color: #000000")
+			self.lbl_cookie_status.setStyleSheet("color: #969690")
 
 	def _start_cookie_check(self, *, show_required: bool = False) -> None:
 		# Only check when a browser is selected

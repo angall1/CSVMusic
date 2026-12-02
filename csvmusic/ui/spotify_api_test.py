@@ -111,7 +111,7 @@ class SpotifySignInWorker(QThread):
 				params = parse_qs(parsed.query)
 				for key in ("state", "code", "error"):
 					result[key] = (params.get(key) or [""])[0]
-				body = b"<html><body><h2>Spotify sign-in complete</h2><p>Return to CSVMusic.</p></body></html>"
+				body = b"<html><body style='background:#0d0d0c;color:#f4f4f1;font-family:sans-serif;'><h2>Spotify sign-in complete</h2><p>Return to MonoMusic.</p></body></html>"
 				handler_self.send_response(200)
 				handler_self.send_header("Content-Type", "text/html; charset=utf-8")
 				handler_self.send_header("Content-Length", str(len(body)))
@@ -196,7 +196,7 @@ class SpotifyAPITestDialog(QDialog):
 			"3. Add the exact callback URL below as a Redirect URI.<br><br>"
 			"4. Under <b>Which API/SDKs are you planning to use?</b>, select <b>Web API</b> only. "
 			"Leave Web Playback SDK, Ads API, Android, and iOS unchecked.<br><br>"
-			"5. Accept the terms and create the app. Never enter the Client Secret in CSVMusic."
+			"5. Accept the terms and create the app. Never enter the Client Secret in MonoMusic."
 		)
 		text.setOpenExternalLinks(True)
 		text.setWordWrap(True)
@@ -224,7 +224,7 @@ class SpotifyAPITestDialog(QDialog):
 	def _signin_page(self) -> QWidget:
 		page = QWidget()
 		layout = QVBoxLayout(page)
-		info = QLabel("Enter the public Client ID. Browser sign-in uses PKCE and never requires the Client Secret. CSVMusic then verifies access by loading your playlists.")
+		info = QLabel("Enter the public Client ID. Browser sign-in uses PKCE and never requires the Client Secret. MonoMusic then verifies access by loading your playlists.")
 		info.setWordWrap(True)
 		layout.addWidget(info)
 		form = QFormLayout()
@@ -314,7 +314,7 @@ class SpotifyAPITestDialog(QDialog):
 	def _check_port(self) -> None:
 		available = callback_port_available()
 		self.port_status.setText(f"Port {CALLBACK_PORT} is {'available' if available else 'already in use'} on {CALLBACK_HOST}.")
-		self.port_status.setStyleSheet(f"color: {'#137333' if available else '#b06000'}; font-weight: bold;")
+		self.port_status.setStyleSheet(f"color: {'#f4f4f1' if available else '#969690'}; font-weight: bold;")
 
 	def _sign_in(self) -> None:
 		client_id = self.client_id_input.text().strip()
@@ -348,7 +348,7 @@ class SpotifyAPITestDialog(QDialog):
 		self.sign_in_progress.hide()
 		self.sign_in_button.setEnabled(True)
 		self.sign_in_status.setText(message)
-		self.sign_in_status.setStyleSheet("color: #b00020; font-weight: bold;")
+		self.sign_in_status.setStyleSheet("color: #b8b8b2; font-weight: bold;")
 
 	def _verified(self, ok: bool, playlists: object, error: str) -> None:
 		self.playlists_worker = None
@@ -361,7 +361,7 @@ class SpotifyAPITestDialog(QDialog):
 		self.selected_ids.clear()
 		self._render_choices()
 		self.sign_in_status.setText(f"Verified successfully. Found {len(self.user_playlists)} playlists.")
-		self.sign_in_status.setStyleSheet("color: #137333; font-weight: bold;")
+		self.sign_in_status.setStyleSheet("color: #f4f4f1; font-weight: bold;")
 		self.next_button.setEnabled(True)
 
 	def _sorted_playlists(self) -> list[dict]:

@@ -1,11 +1,25 @@
 # tabs only
 import inspect
 
-from PySide6.QtGui import QPalette, QFontDatabase
+from PySide6.QtGui import QPalette
 from PySide6.QtWidgets import QApplication
 
-from csvmusic.ui.library_mode import TrackAlternativesDialog
-from csvmusic.ui.theme import BASE, HIGHLIGHT, HIGHLIGHT_TEXT, TEXT, apply_retro_theme
+from csvmusic.ui.library_mode import LibraryModeDialog, TrackAlternativesDialog
+from csvmusic.ui.splash import render_splash_pixmap
+from csvmusic.ui.theme import (
+	APP_NAME,
+	BASE,
+	CREATOR_NAME,
+	CREATOR_REPO_URL,
+	DARK_SIDE_GREETING,
+	HIGHLIGHT,
+	HIGHLIGHT_TEXT,
+	TEXT,
+	WINDOW,
+	apply_monochrome_theme,
+	load_body_font,
+	monomusic_mark_pixmap,
+)
 
 
 def _luminance(color) -> float:
@@ -20,31 +34,49 @@ def _contrast(left, right) -> float:
 	return (lighter + 0.05) / (darker + 0.05)
 
 
-def test_retro_theme_uses_bundled_font_and_high_contrast_palette() -> None:
+def test_monochrome_theme_is_dark_and_high_contrast() -> None:
 	app = QApplication.instance() or QApplication([])
-	family = apply_retro_theme(app)
+	family = apply_monochrome_theme(app)
 	palette = app.palette()
 
-	assert family == ("Comic Sans MS" if "Comic Sans MS" in QFontDatabase.families() else "Comic Neue")
+	assert family == load_body_font()
+	assert _luminance(WINDOW) < 0.05
+	assert _luminance(TEXT) > 0.75
 	assert palette.color(QPalette.WindowText) == TEXT
 	assert palette.color(QPalette.Base) == BASE
 	assert palette.color(QPalette.Highlight) == HIGHLIGHT
 	assert palette.color(QPalette.HighlightedText) == HIGHLIGHT_TEXT
 	assert _contrast(TEXT, BASE) >= 7.0
 	assert _contrast(HIGHLIGHT_TEXT, HIGHLIGHT) >= 7.0
+	# Strictly monochrome (R == G == B or near-neutral grayscale)
+	for color in (WINDOW, BASE, TEXT, HIGHLIGHT, HIGHLIGHT_TEXT):
+		assert max(color.red(), color.green(), color.blue()) - min(color.red(), color.green(), color.blue()) <= 4
 
 
-def test_bundled_comic_font_remains_available_without_comic_sans(monkeypatch):
-	from csvmusic.ui.theme import _load_body_font
+def test_alternatives_list_forces_readable_dark_monochrome_colors() -> None:
+	source = inspect.getsource(TrackAlternativesDialog.__init__)
+
+	assert "QListWidget { background: #111110; color: #f4f4f1;" in source
+	assert "QListWidget::item { background: #111110; color: #f4f4f1;" in source
+	assert "QListWidget::item:selected { background: #f4f4f1; color: #0d0d0c;" in source
+
+
+def test_splash_and_brand_mark_render_cleanly() -> None:
 	app = QApplication.instance() or QApplication([])
-	monkeypatch.setattr(QFontDatabase, "families", lambda: [])
-	assert _load_body_font() == "Comic Neue"
+	mark = monomusic_mark_pixmap(40, inverted=True)
+	splash = render_splash_pixmap()
+
+	assert not mark.isNull()
+	assert not splash.isNull()
+	assert DARK_SIDE_GREETING == "Welcome to the dark side"
+	assert APP_NAME == "MonoMusic"
 	assert app is not None
 
 
-def test_alternatives_list_forces_readable_cross_platform_colors() -> None:
-	source = inspect.getsource(TrackAlternativesDialog.__init__)
+def test_library_mode_footer_credits_original_csvmusic_creator() -> None:
+	source = inspect.getsource(LibraryModeDialog._build_ui)
 
-	assert "QListWidget { background: #ffffff; color: #101010;" in source
-	assert "QListWidget::item { background: #ffffff; color: #101010;" in source
-	assert "QListWidget::item:selected { background: #000080; color: #ffffff;" in source
+	assert "footerBar" in source
+	assert CREATOR_REPO_URL in source
+	assert "CREATOR_NAME" in source
+	assert CREATOR_NAME == "angall1 (Austin Galli)"

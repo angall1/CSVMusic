@@ -167,7 +167,7 @@ def _check_ffmpeg(errors: List[str], warnings: List[str], details: Dict[str, str
 				return
 			errors.append(
 				"ffmpeg cannot encode MP3 because the libmp3lame encoder is missing. "
-				"Install the corrected CSVMusic package or select a full FFmpeg build."
+				"Install the corrected MonoMusic package or select a full FFmpeg build."
 			)
 	except Exception as exc:
 		if not override and try_system_fallback(exc):
@@ -203,12 +203,12 @@ def _check_js_runtime(errors: List[str], warnings: List[str], details: Dict[str,
 			details["JavaScript runtime"] = "not found"
 		errors.append(
 			"YouTube downloads require a JavaScript runtime, but no supported runtime was found. "
-			"This CSVMusic package should include Deno 2.3+; reinstall the latest release or configure DENO_BIN."
+			"This MonoMusic package should include Deno 2.3+; reinstall the latest release or configure DENO_BIN."
 		)
 		return
 	if not ytdlp_supports_js_runtimes(yt_bin):
 		errors.append(
-			"A supported JavaScript runtime is installed, but CSVMusic could not confirm that yt-dlp supports runtime selection. "
+			"A supported JavaScript runtime is installed, but MonoMusic could not confirm that yt-dlp supports runtime selection. "
 			"Retry preflight or update to yt-dlp 2026.06.09+ with the default extras."
 		)
 

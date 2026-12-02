@@ -189,11 +189,11 @@ def test_parse_spotify_playlist_page_warns_when_partial():
 
 	playlist = parse_spotify_playlist_page(_page(state), "37i9dQZF1DXcBWIGoYBM5M")
 
-	assert "Spotify only let CSVMusic load 1 of 2 playlist tracks from this link" in playlist.warning
+	assert "Spotify only let MonoMusic load 1 of 2 playlist tracks from this link" in playlist.warning
 	assert "the missing tracks will be skipped" in playlist.warning
-	assert "Open TuneMyMusic from CSVMusic" in playlist.warning
+	assert "Open TuneMyMusic from MonoMusic" in playlist.warning
 	assert "Export the playlist as a CSV file" in playlist.warning
-	assert "Back in CSVMusic, choose CSV File and load that CSV" in playlist.warning
+	assert "Back in MonoMusic, choose CSV File and load that CSV" in playlist.warning
 
 
 def test_parse_spotify_playlist_page_warns_when_exactly_100_tracks():
@@ -228,9 +228,9 @@ def test_parse_spotify_playlist_page_warns_when_exactly_100_tracks():
 	playlist = parse_spotify_playlist_page(_page(state), "37i9dQZF1DXcBWIGoYBM5M")
 
 	assert len(playlist.tracks) == 100
-	assert "Spotify only let CSVMusic load 100 playlist tracks from this link" in playlist.warning
+	assert "Spotify only let MonoMusic load 100 playlist tracks from this link" in playlist.warning
 	assert "If the original playlist has more tracks than this" in playlist.warning
-	assert "Open TuneMyMusic from CSVMusic" in playlist.warning
+	assert "Open TuneMyMusic from MonoMusic" in playlist.warning
 
 
 def test_parse_spotify_album_page_tracks():
@@ -373,6 +373,6 @@ def test_parse_spotify_embed_playlist_warns_when_exactly_100_tracks():
 	playlist = parse_spotify_embed_page(_embed_page(entity), SpotifySource("playlist", "37i9dQZF1DXcBWIGoYBM5M"))
 
 	assert len(playlist.tracks) == 100
-	assert "Spotify only let CSVMusic load 100 playlist tracks from this link" in playlist.warning
+	assert "Spotify only let MonoMusic load 100 playlist tracks from this link" in playlist.warning
 	assert "If the original playlist has more tracks than this" in playlist.warning
-	assert "Open TuneMyMusic from CSVMusic" in playlist.warning
+	assert "Open TuneMyMusic from MonoMusic" in playlist.warning

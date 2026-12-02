@@ -1,16 +1,12 @@
-# CSVMusic
+# MonoMusic
 
-<table align="center">
-  <tr>
-	<td colspan="2"><img src="resources/readme-library-mode.png" alt="CSVMusic 1.7.7 Library Mode showing playlists and downloaded songs" width="860" /></td>
-  </tr>
-</table>
+> A standalone dark monochrome fork of [CSVMusic](https://github.com/angall1/CSVMusic), originally created by **angall1 (Austin Galli)**. MonoMusic is maintained independently from Songvista.
 
-<h2 align="center"><a href="https://buymeacoffee.com/agalli">☕ Enjoying CSVMusic? Buy me a coffee</a></h2>
+<h2 align="center"><a href="https://buymeacoffee.com/agalli">☕ Enjoying the original CSVMusic engine? Buy angall1 a coffee</a></h2>
 
 **Convert playlists and albums from music links or CSV exports into fully tagged audio files.**
 
-CSVMusic accepts playlist and album links from supported music services, or a playlist exported as CSV from TuneMyMusic, and automatically:
+MonoMusic accepts playlist and album links from supported music services, or a playlist exported as CSV from TuneMyMusic, and automatically:
 - Finds the best match on YouTube Music
 - Downloads the audio
 - Adds metadata such as artist, album, and artwork
@@ -21,28 +17,7 @@ CSVMusic accepts playlist and album links from supported music services, or a pl
 
 # Download
 
-Troubleshooting download or startup failures: see [download and security diagnostics](#download-and-security-diagnostics).
-
-Go here:
-https://github.com/angall1/CSVMusic/releases/tag/v1.7.12
-
-Download one of the following based on your OS:
-
-### Windows
-https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-windows.zip
-
-### macOS (Apple Silicon)
-Requires macOS 12 Monterey or newer.
-
-https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-macos-arm64.zip
-
-### macOS (Intel)
-Requires macOS 12 Monterey or newer. Big Sur (11) is not supported by the bundled Qt 6.8 runtime; changing the app's minimum-version metadata will not make it compatible. See [Qt's supported platforms](https://doc.qt.io/qt-6.8/supported-platforms.html).
-
-https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-macos-intel.zip
-
-### Linux
-https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-linux.zip
+MonoMusic is currently distributed as source at [aaingu/MonoMusic](https://github.com/aaingu/MonoMusic); this fork has not published its own installer archives yet. The original CSVMusic binaries belong to the upstream project and are not MonoMusic releases. For the upstream project and its release history, see the [original CSVMusic repository](https://github.com/angall1/CSVMusic).
 
 ### Download and security diagnostics
 
@@ -52,7 +27,7 @@ https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-linux.zip
 - **Login passes but an age-restricted track fails:** the connection test verifies login only. Confirm the account can play that specific video in YouTube. Use **Settings > YouTube Account > Reconnect / refresh YouTube session**, enable the session for downloads, and save. Account eligibility and access restrictions still apply.
 - **Windows Defender or Smart App Control:** keep protection enabled. Report the exact detection name, affected filename, app version, and SHA-256 hash, without private paths or cookies. v1.7.11 disables UPX and publishes `SHA256SUMS.txt` for release archives; hashes help identify a file but do not prove it is safe. Detection of a specific executable still requires investigation and, where appropriate, [submission to Microsoft for analysis](https://www.microsoft.com/en-us/wdsi/filesubmission). An unsigned app's Smart App Control block is distinct from a malware verdict; these changes do not guarantee either warning disappears.
 
-Extract the ZIP before running the app. If your desktop does not launch the files directly, open a terminal in the extracted folder and run:
+For an original CSVMusic release archive, extract the ZIP before running the app. If your desktop does not launch the files directly, open a terminal in the extracted folder and run:
 
 ```bash
 chmod +x CSVMusic yt-dlp
@@ -76,11 +51,11 @@ If launch fails, copy the terminal output along with `uname -m` and the contents
 
 # Python Wheel / Source Install
 
-Install the wheel with `python -m pip install CSVMusic-*.whl`, or install a source checkout with `python -m pip install -e .`.
-Then launch CSVMusic with either:
+Install the wheel with `python -m pip install monomusic-*.whl`, or install a source checkout with `python -m pip install -e .`.
+Then launch MonoMusic with either:
 
 ```text
-csvmusic
+monomusic
 python -m csvmusic
 ```
 
@@ -88,7 +63,7 @@ Python installations still require a supported graphical desktop environment for
 
 ---
 
-# What's New In 1.7.12
+# What's New In Upstream CSVMusic 1.7.12
 
 Combined changes from **v1.7.11 and v1.7.12**:
 
@@ -158,7 +133,7 @@ Combined changes from **v1.7.11 and v1.7.12**:
 
 </details>
 
-[Older updates and downloads](https://github.com/angall1/CSVMusic/releases)
+[Upstream CSVMusic updates and downloads](https://github.com/angall1/CSVMusic/releases)
 
 ---
 
@@ -173,9 +148,9 @@ Combined changes from **v1.7.11 and v1.7.12**:
 
 Library Mode keeps multiple public Spotify, Apple Music, YouTube Music, and YouTube playlists in one persistent local catalog:
 
-1. Paste a public playlist or album URL into **Add to library**, then click the green add button. Repeat for additional playlists; duplicate links are ignored.
+1. Paste a public playlist or album URL into **Add to library**, then click the add button. Repeat for additional playlists; duplicate links are ignored.
 2. Use **Rescan All** or the refresh button beside one playlist. Spotify uses the public-page scanner; other supported sources load public metadata directly.
-3. Select a playlist and review its song states. Yellow entries need review; red entries still need downloading.
+3. Select a playlist and review its song states. Entries marked for review need attention; missing entries still need downloading.
 4. Click **Download**, configure the shared output folder and format, then click **Start Download**.
 5. Use **Sync** if you want to copy selected completed playlists to a supported portable player.
 
@@ -193,7 +168,7 @@ With playlist writing enabled, **Download** rebuilds M3U8/M3U files even when no
 
 Signed-in YouTube requests that report an unavailable format can retry once without cookies, with a visible notice. Saved account settings stay enabled; account-only/Premium formats may be unavailable on the public retry. Login restrictions and rate-limit errors do not trigger this fallback.
 
-The library is saved locally as `library.json` in CSVMusic's settings folder by default. **Save As...** can create a portable library file. Rescanning preserves track selections and manual YouTube corrections while reporting added and removed tracks.
+The library is saved locally as `library.json` in the app's settings folder by default. **Save As...** can create a portable library file. Rescanning preserves track selections and manual YouTube corrections while reporting added and removed tracks.
 
 For standalone development testing, launch only the Library Mode window with:
 
@@ -222,7 +197,7 @@ CSV import is a standalone import method and can be used at any time. It is also
 4. Load the CSV, choose an output folder, and click **Start**.
 
 If a song cannot be matched confidently:
-- It will show up highlighted in yellow.
+- It will be marked for review.
 - Click **Alternatives** to pick a better result.
 - Use **Listen** to preview a candidate in your browser.
 
@@ -305,10 +280,10 @@ It uses a temporary, non-persistent browser profile and captures only track rows
 #### One-time Spotify setup
 
 1. Sign in to the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard). Spotify currently requires a Premium account for Development Mode apps.
-2. Select **Create app**. A suggested name is `CSVMusic Local Test`.
-3. Enter `CSVMusic playlist metadata test` as the description.
+2. Select **Create app**. A suggested name is `MonoMusic Local Test`.
+3. Enter `MonoMusic playlist metadata test` as the description.
 4. Add `http://127.0.0.1:3000/callback` as the redirect URI. The current command-line test does not receive this callback, but registering it prepares the app for the planned desktop PKCE login.
-5. In **Which API/SDKs are you planning to use?**, check **Web API** only. Leave **Web Playback SDK**, **Ads API**, **Android**, and **iOS** unchecked. CSVMusic only needs Web API access to request playlist and track metadata; it does not use Spotify playback, advertising, or mobile SDKs.
+5. In **Which API/SDKs are you planning to use?**, check **Web API** only. Leave **Web Playback SDK**, **Ads API**, **Android**, and **iOS** unchecked. MonoMusic only needs Web API access to request playlist and track metadata; it does not use Spotify playback, advertising, or mobile SDKs.
 6. Accept Spotify's terms and create the app. Spotify's official [app setup documentation](https://developer.spotify.com/documentation/web-api/concepts/apps) explains each field.
 7. Keep the app's **Client Secret** private. Do not add it to this repository, settings, or a packaged EXE. The eventual desktop integration will use [Authorization Code with PKCE](https://developer.spotify.com/documentation/web-api/tutorials/code-pkce-flow), which requires only the public Client ID in the application.
 
@@ -317,7 +292,7 @@ It uses a temporary, non-persistent browser profile and captures only track rows
 1. Open Spotify's [Get Playlist Items reference](https://developer.spotify.com/documentation/web-api/reference/get-playlists-items).
 2. Sign in and use its **Try it** authorization control to create a user access token. If testing a private playlist, authorize `playlist-read-private`.
 3. Copy only the generated access-token value. Do not paste the 32-character **Client ID** from the app settings: it identifies your app but cannot authorize an API request. Never paste the **Client Secret**. Spotify access tokens normally expire after one hour; see Spotify's [access-token documentation](https://developer.spotify.com/documentation/web-api/concepts/access-token).
-4. In PowerShell, from the CSVMusic repository, set the token for the current terminal and run the importer:
+4. In PowerShell, from the MonoMusic source checkout, set the token for the current terminal and run the importer:
 
 ```powershell
 $env:SPOTIFY_ACCESS_TOKEN = "your-access-token"

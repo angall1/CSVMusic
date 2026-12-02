@@ -15,6 +15,7 @@ from csvmusic.core.device_sync import (
 from csvmusic.core.log import log
 from csvmusic.core.library import library_track_path
 from csvmusic.core.settings import load_settings, save_settings
+from csvmusic.ui.theme import APP_NAME, load_body_font, load_mono_font
 
 
 class DeviceSyncWorker(QThread):
@@ -72,18 +73,17 @@ class DeviceSyncDialog(QDialog):
 		self.setWindowTitle("Sync Portable Music Player")
 		self.setMinimumWidth(620)
 		self.resize(700, 720)
-		self.setFont(QFont("Comic Sans MS", 10))
-		self.setStyleSheet("""
-			QDialog { background: #c0c0c0; color: #101010; }
-			QLabel#syncTitle { background: #000080; color: #ffff00; border: 2px outset #ffffff; padding: 10px; }
-			QPushButton, QComboBox {
-				background: #c0c0c0; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #000000; border-bottom: 2px solid #000000; padding: 6px 10px;
-			}
-			QPushButton:pressed { border-top: 2px solid #000000; border-left: 2px solid #000000; border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff; }
-			QPushButton:disabled { color: #707070; }
-			QProgressBar { background: white; color: #101010; border: 2px inset #ffffff; min-height: 22px; text-align: center; font-weight: bold; }
-			QProgressBar::chunk { background: #ffd400; border-right: 1px solid #806800; }
+		body_font = load_body_font()
+		mono_font = load_mono_font()
+		self.setFont(QFont(body_font, 10))
+		self.setStyleSheet(f"""
+			QDialog {{ background: #0d0d0c; color: #f4f4f1; }}
+			QLabel#syncTitle {{
+				background: #141413; color: #f4f4f1; border: 1px solid #2e2e2b; border-radius: 8px;
+				padding: 10px; font-family: "{mono_font}"; letter-spacing: 1.5px;
+			}}
+			QProgressBar {{ background: #111110; color: #f4f4f1; border: 1px solid #2e2e2b; border-radius: 6px; min-height: 22px; text-align: center; font-weight: bold; }}
+			QProgressBar::chunk {{ background: #f4f4f1; border-radius: 4px; }}
 		""")
 		self._build_ui()
 		self.device_timer = QTimer(self)
@@ -93,13 +93,15 @@ class DeviceSyncDialog(QDialog):
 		QTimer.singleShot(150, self._refresh_devices)
 
 	def _build_ui(self) -> None:
+		body_font = load_body_font()
+		mono_font = load_mono_font()
 		layout = QVBoxLayout(self)
-		layout.setContentsMargins(12, 12, 12, 12)
+		layout.setContentsMargins(14, 14, 14, 14)
 		layout.setSpacing(10)
 		title = QLabel("PORTABLE PLAYER SYNC")
 		title.setObjectName("syncTitle")
 		title.setAlignment(Qt.AlignCenter)
-		title.setFont(QFont("Comic Sans MS", 15, QFont.Bold))
+		title.setFont(QFont(mono_font, 13, QFont.Bold))
 		layout.addWidget(title)
 		layout.addWidget(QLabel("Connect a portable player, choose library playlists below, then sync the fully downloaded selections."))
 		device_row = QHBoxLayout()
@@ -109,7 +111,7 @@ class DeviceSyncDialog(QDialog):
 		layout.addLayout(device_row)
 		self.device_info = QLabel("No device selected.")
 		self.device_info.setWordWrap(True)
-		self.device_info.setStyleSheet("background: #ffffcc; border: 1px solid #808000; padding: 7px;")
+		self.device_info.setStyleSheet("background: #161615; border: 1px solid #353532; border-radius: 7px; padding: 8px; color: #d6d6d0;")
 		layout.addWidget(self.device_info)
 		self.progress = QProgressBar()
 		self.progress.setRange(0, 100)
@@ -120,17 +122,12 @@ class DeviceSyncDialog(QDialog):
 		self.activity.setWordWrap(True)
 		layout.addWidget(self.activity)
 		self.playlist_tabs = QTabWidget()
-		self.playlist_tabs.setStyleSheet("""
-			QTabWidget::pane { border: 2px inset #ffffff; background: #c0c0c0; }
-			QTabBar::tab { background: #c0c0c0; border: 2px outset #ffffff; padding: 7px 16px; font-weight: bold; }
-			QTabBar::tab:selected { background: #000080; color: white; }
-		""")
 		choose_page = QWidget()
 		choose_layout = QVBoxLayout(choose_page)
-		choose_layout.setContentsMargins(5, 7, 5, 5)
+		choose_layout.setContentsMargins(6, 8, 6, 6)
 		selection_heading = QHBoxLayout()
 		selection_label = QLabel("Library playlists to sync")
-		selection_label.setFont(QFont("Comic Sans MS", 12, QFont.Bold))
+		selection_label.setFont(QFont(body_font, 11, QFont.Bold))
 		self.select_all = QCheckBox("Select All")
 		self.select_all.setChecked(False)
 		self.select_all.toggled.connect(self._toggle_all_playlists)
@@ -146,17 +143,17 @@ class DeviceSyncDialog(QDialog):
 		self.library_playlist_list.header().setSectionResizeMode(0, QHeaderView.Stretch)
 		self.library_playlist_list.setMinimumHeight(300)
 		self.library_playlist_list.setStyleSheet("""
-			QTreeWidget { background: #ffffff; border: 2px inset #ffffff; }
-			QTreeWidget::item { padding: 0; margin: 0; }
+			QTreeWidget { background: #111110; border: 1px solid #2e2e2b; border-radius: 7px; }
+			QTreeWidget::item { padding: 2px; margin: 0; }
 		""")
 		self._populate_library_playlists(None)
 		choose_layout.addWidget(self.library_playlist_list, 1)
 		self.playlist_tabs.addTab(choose_page, "✓  Choose Playlists")
 		on_device_page = QWidget()
 		on_device_layout = QVBoxLayout(on_device_page)
-		on_device_layout.setContentsMargins(5, 7, 5, 5)
+		on_device_layout.setContentsMargins(6, 8, 6, 6)
 		playlist_heading = QLabel("Currently synced playlists")
-		playlist_heading.setFont(QFont("Comic Sans MS", 12, QFont.Bold))
+		playlist_heading.setFont(QFont(body_font, 11, QFont.Bold))
 		on_device_layout.addWidget(playlist_heading)
 		self.playlist_list = QTreeWidget()
 		self.playlist_list.setHeaderLabels(["Playlists"])
@@ -164,7 +161,7 @@ class DeviceSyncDialog(QDialog):
 		self.playlist_list.setRootIsDecorated(False)
 		self.playlist_list.setMinimumHeight(300)
 		self.playlist_list.setIndentation(0)
-		self.playlist_list.setStyleSheet("QTreeWidget { background: #ffffff; border: 2px inset #ffffff; } QTreeWidget::item { padding: 0; margin: 0; }")
+		self.playlist_list.setStyleSheet("QTreeWidget { background: #111110; border: 1px solid #2e2e2b; border-radius: 7px; } QTreeWidget::item { padding: 2px; margin: 0; }")
 		on_device_layout.addWidget(self.playlist_list, 1)
 		self.playlist_tabs.addTab(on_device_page, "♫  On Device")
 		layout.addWidget(self.playlist_tabs, 1)
@@ -174,14 +171,14 @@ class DeviceSyncDialog(QDialog):
 		layout.addWidget(self.auto_eject)
 		buttons = QHBoxLayout()
 		self.sync_button = QPushButton("↧  Sync Selected Playlists")
+		self.sync_button.setObjectName("primaryAction")
 		self.sync_button.setEnabled(False)
 		self.sync_button.setStyleSheet("""
-			QPushButton { background: #008000; color: white; font-weight: bold; }
-			QPushButton:disabled { background: #8c8c8c; color: #d8d8d8; border: 2px inset #b0b0b0; }
+			QPushButton { background: #f4f4f1; color: #0d0d0c; border: 1px solid #f4f4f1; font-weight: bold; }
+			QPushButton:disabled { background: #2b2b28; color: #6d6d68; border-color: #2b2b28; }
 		""")
 		self.sync_button.clicked.connect(self._sync_all)
 		self.eject_button = QPushButton("⏏  Eject")
-		self.eject_button.setStyleSheet("QPushButton:disabled { background: #8c8c8c; color: #d8d8d8; border: 2px inset #b0b0b0; }")
 		self.eject_button.setEnabled(False)
 		self.eject_button.clicked.connect(self._eject)
 		self.close_button = QPushButton("Close")
@@ -232,10 +229,10 @@ class DeviceSyncDialog(QDialog):
 			self.library_playlist_list.addTopLevelItem(item)
 			card = QFrame()
 			card.setObjectName("syncLibraryPlaylistCard")
-			color = "#e7b6b6" if state == "NOT DOWNLOADED" else "#fff0a8" if state in ("NEW", "CHANGED") else "#c8ddc8"
+			bg = "#141413" if state == "NOT DOWNLOADED" else "#20201e" if state in ("NEW", "CHANGED") else "#181817"
+			border = "#6b6b66" if state in ("NEW", "CHANGED", "NOT DOWNLOADED") else "#2a2a28"
 			card.setStyleSheet(
-				f"QFrame#syncLibraryPlaylistCard {{ background: {color}; border-top: 2px solid #ffffff; "
-				"border-left: 2px solid #ffffff; border-right: 2px solid #404040; border-bottom: 2px solid #404040; }"
+				f"QFrame#syncLibraryPlaylistCard {{ background: {bg}; border: 1px solid {border}; border-radius: 7px; }}"
 			)
 			card_layout = QHBoxLayout(card)
 			card_layout.setContentsMargins(7, 3, 8, 3)
@@ -247,16 +244,16 @@ class DeviceSyncDialog(QDialog):
 			icon = QLabel("♫")
 			icon.setAlignment(Qt.AlignCenter)
 			icon.setFixedSize(32, 32)
-			icon.setFont(QFont("Comic Sans MS", 14, QFont.Bold))
-			icon.setStyleSheet("background: #606060; color: white; border: 1px inset #404040;")
+			icon.setFont(QFont(load_body_font(), 13, QFont.Bold))
+			icon.setStyleSheet("background: #111110; color: #f4f4f1; border: 1px solid #353532; border-radius: 5px;")
 			name_label = QLabel(str(playlist.get("name") or "Playlist"))
-			name_label.setFont(QFont("Comic Sans MS", 10, QFont.Bold))
+			name_label.setFont(QFont(load_body_font(), 10, QFont.Bold))
 			name_label.setWordWrap(True)
 			name_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
 			device_text = "" if device_count is None else f" / device {device_count}"
 			count_label = QLabel(f"{len(tracks)} tracks{device_text}\n{state}" + (f" • {queued} awaiting download" if queued else ""))
 			count_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-			count_label.setStyleSheet("font-weight: bold; color: #805000;" if state in ("NEW", "CHANGED", "NOT DOWNLOADED") else "color: #303030;")
+			count_label.setStyleSheet("font-weight: bold; color: #f4f4f1;" if state in ("NEW", "CHANGED", "NOT DOWNLOADED") else "color: #969690;")
 			card_layout.addWidget(checkbox)
 			card_layout.addWidget(icon)
 			card_layout.addWidget(name_label, 1)
@@ -379,8 +376,7 @@ class DeviceSyncDialog(QDialog):
 			card = QFrame()
 			card.setObjectName("devicePlaylistCard")
 			card.setStyleSheet(
-				"QFrame#devicePlaylistCard { background: #c8ddc8; border-top: 2px solid #ffffff; "
-				"border-left: 2px solid #ffffff; border-right: 2px solid #404040; border-bottom: 2px solid #404040; }"
+				"QFrame#devicePlaylistCard { background: #181817; border: 1px solid #2a2a28; border-radius: 7px; }"
 			)
 			card_layout = QHBoxLayout(card)
 			card_layout.setContentsMargins(7, 3, 7, 3)
@@ -388,14 +384,14 @@ class DeviceSyncDialog(QDialog):
 			icon = QLabel("♫")
 			icon.setAlignment(Qt.AlignCenter)
 			icon.setFixedSize(32, 32)
-			icon.setFont(QFont("Comic Sans MS", 14, QFont.Bold))
-			icon.setStyleSheet("background: #606060; color: white; border: 1px inset #404040;")
+			icon.setFont(QFont(load_body_font(), 13, QFont.Bold))
+			icon.setStyleSheet("background: #111110; color: #f4f4f1; border: 1px solid #353532; border-radius: 5px;")
 			name_label = QLabel(playlist.name)
-			name_label.setFont(QFont("Comic Sans MS", 10, QFont.Bold))
+			name_label.setFont(QFont(load_body_font(), 10, QFont.Bold))
 			name_label.setWordWrap(True)
 			name_label.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
 			count_label = QLabel(f"{playlist.track_count}/{playlist.track_count} tracks")
-			count_label.setStyleSheet("color: #303030;")
+			count_label.setStyleSheet("color: #969690;")
 			delete_button = QToolButton()
 			delete_button.setText("🗑")
 			delete_button.setToolTip(f"Delete playlist '{playlist.name}' from this player")
@@ -405,7 +401,7 @@ class DeviceSyncDialog(QDialog):
 				delete_button.setEnabled(False)
 				delete_button.setToolTip("This player uses music folders; manage removal on the card.")
 				card.setToolTip(playlist.relative_folder)
-			delete_button.setStyleSheet("QToolButton { background: #c00000; color: white; font-size: 15px; padding: 1px; }")
+			delete_button.setStyleSheet("QToolButton { background: #1e1e1c; color: #f4f4f1; border: 1px solid #3e3e3a; border-radius: 6px; font-size: 14px; padding: 1px; }")
 			delete_button.clicked.connect(lambda _checked=False, name=playlist.name: self._delete_playlist(name))
 			card_layout.addWidget(icon)
 			card_layout.addWidget(name_label, 1)
@@ -565,7 +561,7 @@ class DeviceSyncDialog(QDialog):
 		self.progress.setFormat("Sync failed")
 		if "winerror 433" in message.casefold() or "does not exist" in message.casefold():
 			detail = (
-				"The iPod disconnected or reset during file transfer. CSVMusic stopped immediately and did not continue writing. "
+				f"The iPod disconnected or reset during file transfer. {APP_NAME} stopped immediately and did not continue writing. "
 				"Keep the iPod backup; reconnect the device before trying recovery or another sync."
 			)
 			self.activity.setText(detail)

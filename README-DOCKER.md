@@ -1,14 +1,16 @@
-# CSVMusic in Docker (headless)
+# MonoMusic in Docker (headless)
 
-Run CSVMusic's CSV downloader on a home server or NAS, with no desktop and no Qt. The image wraps the existing CLI (`python -m csvmusic.download_csv`): CSV → YouTube Music match → download → tag (title, artist, album, year, cover art) → `.m3u8` playlist.
+Run MonoMusic's CSV downloader on a home server or NAS, with no desktop and no Qt. The image wraps the existing CLI (`python -m csvmusic.download_csv`): CSV → YouTube Music match → download → tag (title, artist, album, year, cover art) → `.m3u8` playlist.
+
+This headless workflow is inherited from CSVMusic and is maintained in the separate MonoMusic fork.
 
 The image targets `linux/amd64` and `linux/arm64`. CI builds and smoke-tests both architectures; Raspberry Pi hardware itself is not tested. It contains Python, FFmpeg and Deno, which yt-dlp needs for YouTube.
 
 ## Set up
 
 ```bash
-git clone https://github.com/angall1/CSVMusic.git
-cd CSVMusic
+git clone https://github.com/aaingu/MonoMusic.git
+cd MonoMusic
 mkdir -p in out config
 docker compose build
 ```
@@ -69,7 +71,7 @@ If `out/` doesn't exist yet, the container creates it for that user. If you poin
 The container runs once and exits, so you can run it in `tmux`/`screen`, with `nohup`, or from cron:
 
 ```bash
-cd /path/to/CSVMusic && docker compose run --rm -T csvmusic --csv "/in/My Playlist.csv" --out /out --format mp3 >> config/cron.log 2>&1
+cd /path/to/MonoMusic && docker compose run --rm -T csvmusic --csv "/in/My Playlist.csv" --out /out --format mp3 >> config/cron.log 2>&1
 ```
 
 Large batches can trigger YouTube rate limits. If many tracks fail with HTTP 429 or "confirm you're not a bot", wait a while and retry from the printed retry CSV. Age-restricted videos need a signed-in YouTube session, which the desktop app supports and the headless CLI does not.

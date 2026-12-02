@@ -72,5 +72,5 @@ def test_web_playlist_warns_when_partial(monkeypatch):
 
 	source = fetch_web_playlist("https://www.youtube.com/playlist?list=PLabc", "YouTube")
 
-	assert "YouTube only let CSVMusic load 1 of 2 playlist tracks from this link" in source.warning
+	assert "YouTube only let MonoMusic load 1 of 2 playlist tracks from this link" in source.warning
 	assert "Export the playlist as a CSV file" in source.warning

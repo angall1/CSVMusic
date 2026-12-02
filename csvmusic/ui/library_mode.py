@@ -40,6 +40,16 @@ from csvmusic.core.spotify_import import fetch_spotify_playlist
 from csvmusic.core.deezer_import import fetch_deezer_source
 from csvmusic.core.amazon_music_import import fetch_amazon_music_source
 from csvmusic.core.update_check import UpdateInfo, update_check_timestamp
+from csvmusic.ui.theme import (
+	APP_NAME,
+	CREATOR_ISSUES_URL,
+	CREATOR_NAME,
+	CREATOR_REPO_URL,
+	DARK_SIDE_GREETING,
+	load_body_font,
+	load_mono_font,
+	monomusic_mark_pixmap,
+)
 from csvmusic.version import APP_VERSION
 
 
@@ -218,11 +228,12 @@ def _playlist_action_icon(kind: str) -> QIcon:
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
 	painter.scale(1.35, 1.35)
-	pen = QPen(Qt.white, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+	ink = QColor("#f4f4f1")
+	pen = QPen(ink, 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
 	painter.setPen(pen)
 	if kind == "refresh":
 		painter.drawArc(QRectF(3.5, 3.5, 13, 13), 35 * 16, 285 * 16)
-		painter.setBrush(Qt.white)
+		painter.setBrush(ink)
 		painter.drawPolygon(QPolygonF([QPointF(15.8, 2.8), QPointF(16.4, 8.0), QPointF(11.4, 6.4)]))
 	else:
 		painter.drawRoundedRect(QRectF(5.0, 6.0, 10.0, 11.0), 1.0, 1.0)
@@ -239,10 +250,11 @@ def _rescan_all_icon() -> QIcon:
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
-	pen = QPen(Qt.white, 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+	ink = QColor("#f4f4f1")
+	pen = QPen(ink, 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
 	painter.setPen(pen)
 	painter.drawArc(QRectF(2.5, 3.5, 18, 18), 35 * 16, 285 * 16)
-	painter.setBrush(Qt.white)
+	painter.setBrush(ink)
 	painter.drawPolygon(QPolygonF([QPointF(18.5, 2.5), QPointF(19.5, 9), QPointF(13.5, 6.5)]))
 	painter.setBrush(Qt.NoBrush)
 	for y in (7, 13, 19):
@@ -257,13 +269,13 @@ def _stop_icon() -> QIcon:
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
-	painter.setPen(QPen(QColor("#ffffff"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-	painter.setBrush(QColor("#d00000"))
+	painter.setPen(QPen(QColor("#f4f4f1"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+	painter.setBrush(QColor("#262624"))
 	painter.drawPolygon(QPolygonF([
 		QPointF(8, 2), QPointF(16, 2), QPointF(22, 8), QPointF(22, 16),
 		QPointF(16, 22), QPointF(8, 22), QPointF(2, 16), QPointF(2, 8),
 	]))
-	painter.setPen(QPen(Qt.white, 3, Qt.SolidLine, Qt.RoundCap))
+	painter.setPen(QPen(QColor("#f4f4f1"), 2.8, Qt.SolidLine, Qt.RoundCap))
 	painter.drawLine(QPointF(7, 12), QPointF(17, 12))
 	painter.end()
 	return QIcon(pixmap)
@@ -274,12 +286,12 @@ def _paper_icon() -> QIcon:
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
-	painter.setPen(QPen(QColor("#303030"), 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-	painter.setBrush(QColor("#fffdf0"))
+	painter.setPen(QPen(QColor("#f4f4f1"), 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+	painter.setBrush(QColor("#1e1e1c"))
 	painter.drawPolygon(QPolygonF([
 		QPointF(4, 2), QPointF(15, 2), QPointF(21, 8), QPointF(21, 22), QPointF(4, 22),
 	]))
-	painter.setBrush(QColor("#d8d8c8"))
+	painter.setBrush(QColor("#363632"))
 	painter.drawPolygon(QPolygonF([QPointF(15, 2), QPointF(15, 8), QPointF(21, 8)]))
 	for y in (11, 15, 19):
 		painter.drawLine(QPointF(8, y), QPointF(17, y))
@@ -287,12 +299,12 @@ def _paper_icon() -> QIcon:
 	return QIcon(pixmap)
 
 
-def _download_icon() -> QIcon:
+def _download_icon(*, dark_ink: bool = True) -> QIcon:
 	pixmap = QPixmap(24, 24)
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
-	painter.setPen(QPen(Qt.white, 3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+	painter.setPen(QPen(QColor("#0d0d0c") if dark_ink else QColor("#f4f4f1"), 2.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
 	painter.drawLine(QPointF(12, 3), QPointF(12, 15))
 	painter.drawLine(QPointF(6, 10), QPointF(12, 16))
 	painter.drawLine(QPointF(18, 10), QPointF(12, 16))
@@ -306,7 +318,7 @@ def _clear_search_icon() -> QIcon:
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
-	painter.setPen(QPen(QColor("#ffffff"), 2.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+	painter.setPen(QPen(QColor("#f4f4f1"), 2.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
 	painter.drawLine(QPointF(5, 5), QPointF(15, 15))
 	painter.drawLine(QPointF(15, 5), QPointF(5, 15))
 	painter.end()
@@ -318,21 +330,20 @@ def _header_button_icon(kind: str) -> QIcon:
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
-	pen = QPen(QColor("#202020"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+	ink = QColor("#f4f4f1")
+	pen = QPen(ink, 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
 	painter.setPen(pen)
 	painter.setBrush(Qt.NoBrush)
 	if kind == "equalizer":
 		for x, knob_y in ((5, 7), (11, 14), (17, 9)):
 			painter.drawLine(QPointF(x, 3), QPointF(x, 19))
-			painter.setBrush(QColor("#e8e8e8"))
+			painter.setBrush(QColor("#2a2a28"))
 			painter.drawRoundedRect(QRectF(x - 2.5, knob_y - 2, 5, 4), 1, 1)
 			painter.setBrush(Qt.NoBrush)
 	elif kind == "sync":
-		# Two clean chasing arrows remain recognizable at toolbar scale and
-		# avoid the overlapping player/arrow silhouette used previously.
 		painter.drawArc(QRectF(3.5, 3.5, 17, 17), 35 * 16, 125 * 16)
 		painter.drawArc(QRectF(3.5, 3.5, 17, 17), 215 * 16, 125 * 16)
-		painter.setBrush(QColor("#202020"))
+		painter.setBrush(ink)
 		painter.drawPolygon(QPolygonF([QPointF(20.5, 4), QPointF(20, 10), QPointF(15, 6.5)]))
 		painter.drawPolygon(QPolygonF([QPointF(3.5, 20), QPointF(4, 14), QPointF(9, 17.5)]))
 	elif kind == "settings":
@@ -341,18 +352,17 @@ def _header_button_icon(kind: str) -> QIcon:
 		for start, end in (((11, 2), (11, 5)), ((11, 17), (11, 20)), ((2, 11), (5, 11)), ((17, 11), (20, 11))):
 			painter.drawLine(QPointF(*start), QPointF(*end))
 	elif kind == "tutorial":
-		painter.setBrush(QColor("#fffbea"))
+		painter.setBrush(QColor("#1e1e1c"))
 		painter.drawPolygon(QPolygonF([QPointF(2, 4), QPointF(10.5, 6), QPointF(10.5, 19), QPointF(2, 17)]))
 		painter.drawPolygon(QPolygonF([QPointF(11.5, 6), QPointF(20, 4), QPointF(20, 17), QPointF(11.5, 19)]))
 		painter.drawLine(QPointF(11, 6), QPointF(11, 19))
 	elif kind == "info":
-		painter.setBrush(QColor("#f4f4f4"))
+		painter.setBrush(QColor("#1e1e1c"))
 		painter.drawEllipse(QRectF(2.5, 2.5, 17, 17))
-		painter.setFont(QFont("Times New Roman", 13, QFont.Bold))
+		painter.setFont(QFont(load_mono_font(), 11, QFont.Bold))
 		painter.drawText(pixmap.rect(), Qt.AlignCenter, "i")
 	else:
-		# Open door with a separate exit arrow for Legacy Mode.
-		painter.setBrush(QColor("#f3f3f3"))
+		painter.setBrush(QColor("#1e1e1c"))
 		painter.drawRect(QRectF(2.5, 2.5, 12, 19))
 		painter.drawLine(QPointF(6, 6), QPointF(11, 6))
 		painter.drawPoint(QPointF(11.5, 12))
@@ -365,11 +375,13 @@ def _header_button_icon(kind: str) -> QIcon:
 
 def _source_placeholder_icon(platform: str) -> QIcon:
 	pixmap = QPixmap(48, 48)
-	colors = {"spotify": "#1b8f48", "youtube_music": "#b52424", "apple_music": "#595959", "deezer": "#6b35b5", "amazon_music": "#1678a5", "csv": "#000080"}
-	pixmap.fill(QColor(colors.get(platform, "#000080")))
+	pixmap.fill(QColor("#1c1c1a"))
 	painter = QPainter(pixmap)
-	painter.setPen(Qt.white)
-	font = QFont("Comic Sans MS", 18, QFont.Bold)
+	painter.setRenderHint(QPainter.Antialiasing)
+	painter.setPen(QPen(QColor("#363632"), 1.5))
+	painter.drawRoundedRect(QRectF(1, 1, 46, 46), 8, 8)
+	painter.setPen(QColor("#f4f4f1"))
+	font = QFont(load_mono_font(), 16, QFont.Bold)
 	painter.setFont(font)
 	label = {"spotify": "S", "youtube_music": "Y", "apple_music": "A", "deezer": "D", "amazon_music": "A", "csv": "C"}.get(platform, "♪")
 	painter.drawText(pixmap.rect(), Qt.AlignCenter, label)
@@ -378,7 +390,7 @@ def _source_placeholder_icon(platform: str) -> QIcon:
 
 
 def _configure_playlist_status_widget(widget: QWidget, *, unscanned: bool) -> None:
-	widget.setFont(QFont("Comic Sans MS", 9))
+	widget.setFont(QFont(load_mono_font(), 8))
 	if isinstance(widget, QLabel):
 		widget.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 	elif isinstance(widget, QPushButton):
@@ -392,7 +404,7 @@ def _settings_icon() -> QIcon:
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
-	pen = QPen(QColor("#202020"), 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+	pen = QPen(QColor("#f4f4f1"), 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
 	painter.setPen(pen)
 	painter.drawEllipse(QRectF(7, 7, 10, 10))
 	painter.drawEllipse(QRectF(10.5, 10.5, 3, 3))
@@ -410,30 +422,23 @@ def _folder_icon() -> QIcon:
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing, True)
-	outline = QPen(QColor("#362800"), 2.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+	outline = QPen(QColor("#f4f4f1"), 1.7, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
 	painter.setPen(outline)
-	# Dark rear pocket and a large tab make the silhouette readable at toolbar size.
-	painter.setBrush(QColor("#b88716"))
+	painter.setBrush(QColor("#242422"))
 	painter.drawPolygon(QPolygonF([
 		QPointF(2.5, 6.5), QPointF(2.5, 3.5), QPointF(13, 3.5), QPointF(17, 7.5),
 		QPointF(29.5, 7.5), QPointF(29.5, 23.5), QPointF(2.5, 23.5),
 	]))
-	# A pale sheet peeking out reinforces that the folder is open.
-	painter.setBrush(QColor("#fff8d0"))
-	painter.setPen(QPen(QColor("#756a42"), 1.2))
+	painter.setBrush(QColor("#4a4a45"))
+	painter.setPen(QPen(QColor("#969690"), 1.0))
 	painter.drawPolygon(QPolygonF([
 		QPointF(6, 8), QPointF(26, 8), QPointF(25, 20), QPointF(5, 20),
 	]))
-	# Bright angled front flap gives the icon its open, skeuomorphic shape.
-	painter.setBrush(QColor("#f2c94c"))
+	painter.setBrush(QColor("#181817"))
 	painter.setPen(outline)
 	painter.drawPolygon(QPolygonF([
 		QPointF(2.5, 11), QPointF(30, 11), QPointF(26.5, 25), QPointF(5, 25),
 	]))
-	painter.setPen(QPen(QColor("#fff0a0"), 1.5, Qt.SolidLine, Qt.RoundCap))
-	painter.drawLine(QPointF(5, 13), QPointF(27.5, 13))
-	painter.setPen(QPen(QColor("#8f670d"), 1.2, Qt.SolidLine, Qt.RoundCap))
-	painter.drawLine(QPointF(6, 22.5), QPointF(25, 22.5))
 	painter.end()
 	return QIcon(pixmap)
 
@@ -443,7 +448,7 @@ def _add_playlist_icon() -> QIcon:
 	pixmap.fill(Qt.transparent)
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
-	pen = QPen(QColor("#ffffff"), 4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+	pen = QPen(QColor("#0d0d0c"), 3.4, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
 	painter.setPen(pen)
 	painter.drawLine(QPointF(12, 4), QPointF(12, 20))
 	painter.drawLine(QPointF(4, 12), QPointF(20, 12))
@@ -457,14 +462,14 @@ def _song_status_icon(kind: str) -> QIcon:
 	painter = QPainter(pixmap)
 	painter.setRenderHint(QPainter.Antialiasing)
 	if kind == "downloaded":
-		painter.setPen(QPen(QColor("#006400"), 3, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+		painter.setPen(QPen(QColor("#f4f4f1"), 2.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
 		painter.drawLine(QPointF(4, 12), QPointF(10, 18))
 		painter.drawLine(QPointF(10, 18), QPointF(21, 5))
 	else:
-		painter.setPen(QPen(QColor("#800000"), 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-		painter.setBrush(QColor("#ffd34d"))
+		painter.setPen(QPen(QColor("#f4f4f1"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+		painter.setBrush(QColor("#2a2a28"))
 		painter.drawPolygon(QPolygonF([QPointF(12, 2), QPointF(22, 21), QPointF(2, 21)]))
-		painter.setPen(QPen(QColor("#800000"), 2.5, Qt.SolidLine, Qt.RoundCap))
+		painter.setPen(QPen(QColor("#f4f4f1"), 2.2, Qt.SolidLine, Qt.RoundCap))
 		painter.drawLine(QPointF(12, 8), QPointF(12, 15))
 		painter.drawPoint(QPointF(12, 18))
 	painter.end()
@@ -514,8 +519,8 @@ class LibraryScanProgressDialog(QDialog):
 		layout.addWidget(self.label)
 		layout.addWidget(self.progress)
 		layout.addSpacing(3)
-		preview_label = QLabel("Live page preview")
-		preview_label.setStyleSheet("font-weight: bold; color: #303030;")
+		preview_label = QLabel("LIVE PAGE PREVIEW")
+		preview_label.setStyleSheet(f"font-family: '{load_mono_font()}'; font-size: 9pt; font-weight: 600; color: #969690; letter-spacing: 1px;")
 		layout.addWidget(preview_label)
 		self.preview = QScrollArea()
 		self.preview.setMinimumHeight(185)
@@ -567,43 +572,26 @@ class LibraryScanProgressDialog(QDialog):
 class LibraryEqualizerDialog(QDialog):
 	def __init__(self, parent=None):
 		super().__init__(parent)
-		self.setWindowTitle("Library Equalizer")
+		self.setWindowTitle("MonoMusic Equalizer")
 		self.resize(600, 470)
-		self.setFont(QFont("Comic Sans MS", 9))
-		self.setStyleSheet("""
-			QDialog { background: #c0c0c0; color: #101010; }
-			QFrame#equalizerSection {
-				background: #c0c0c0; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #404040; border-bottom: 2px solid #404040;
-			}
-			QPushButton {
-				background: #c0c0c0; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #000000; border-bottom: 2px solid #000000;
-				padding: 4px 10px; min-height: 20px;
-			}
-			QPushButton:pressed {
-				border-top: 2px solid #000000; border-left: 2px solid #000000;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff;
-			}
-			QSlider::groove:horizontal { height: 7px; background: #686868; border-top: 2px solid #404040; border-left: 2px solid #404040; border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff; }
-			QSlider::sub-page:horizontal { background: #000080; border: 1px solid #000040; }
-			QSlider::handle:horizontal { width: 18px; margin: -9px 0; background: #d4d0c8; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff; border-right: 2px solid #404040; border-bottom: 2px solid #404040; }
-			QSlider::handle:horizontal:pressed { background: #b8b4ac; border-top-color: #404040; border-left-color: #404040; border-right-color: #ffffff; border-bottom-color: #ffffff; }
-		""")
+		body_font = load_body_font()
+		mono_font = load_mono_font()
+		self.setFont(QFont(body_font, 10))
 		layout = QVBoxLayout(self)
 		heading = QLabel("EQUALIZER")
-		heading.setFont(QFont("Comic Sans MS", 14, QFont.Bold))
-		heading.setStyleSheet("background: #000080; color: white; padding: 7px; border: 2px outset white;")
+		heading.setFont(QFont(mono_font, 12, QFont.Bold))
+		heading.setStyleSheet("background: #141413; color: #f4f4f1; padding: 10px 14px; border: 1px solid #2a2a28; border-radius: 8px; letter-spacing: 1.5px;")
 		layout.addWidget(heading)
 		section = QFrame()
 		section.setObjectName("equalizerSection")
 		section_layout = QVBoxLayout(section)
 		section_layout.setContentsMargins(14, 12, 14, 14)
 		note = QLabel("Optional FFmpeg audio processing. These settings are applied to newly downloaded tracks.")
+		note.setStyleSheet("color: #969690;")
 		note.setWordWrap(True)
 		section_layout.addWidget(note)
 		self.enabled = QCheckBox("Equalizer ON")
-		self.enabled.setFont(QFont("Comic Sans MS", 11, QFont.Bold))
+		self.enabled.setFont(QFont(body_font, 11, QFont.Bold))
 		self.normalize = QCheckBox("Match volume between tracks")
 		section_layout.addWidget(self.enabled)
 		section_layout.addWidget(self.normalize)
@@ -612,8 +600,10 @@ class LibraryEqualizerDialog(QDialog):
 		for key, label in (("volume", "Output gain"), ("bass", "Bass"), ("treble", "Treble")):
 			label_row = QHBoxLayout()
 			name = QLabel(label)
-			name.setFont(QFont("Comic Sans MS", 10, QFont.Bold))
+			name.setFont(QFont(body_font, 10, QFont.Bold))
 			value_label = QLabel("0 dB")
+			value_label.setFont(QFont(mono_font, 10))
+			value_label.setStyleSheet("color: #f4f4f1;")
 			value_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
 			value_label.setMinimumWidth(55)
 			label_row.addWidget(name)
@@ -665,40 +655,15 @@ class LibrarySettingsDialog(QDialog):
 	def __init__(self, library: dict, parent=None, *, download_confirmation: bool = False):
 		super().__init__(parent)
 		self.library = library
-		self.setWindowTitle("Confirm Download Settings" if download_confirmation else "Library Download Settings")
+		self.setWindowTitle("Confirm Download Settings" if download_confirmation else "MonoMusic Download Settings")
 		self.resize(720, 590)
-		self.setFont(QFont("Comic Sans MS", 9))
-		self.setStyleSheet("""
-			QDialog { background: #c0c0c0; color: #101010; }
-			QFrame#settingsSection {
-				background: #c0c0c0; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #404040; border-bottom: 2px solid #404040;
-			}
-			QPushButton, QComboBox {
-				background: #c0c0c0; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #000000; border-bottom: 2px solid #000000;
-				padding: 4px 8px; min-height: 20px;
-			}
-			QPushButton:pressed {
-				border-top: 2px solid #000000; border-left: 2px solid #000000;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff;
-			}
-			QLineEdit {
-				background: white; border-top: 2px solid #404040; border-left: 2px solid #404040;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff; padding: 4px;
-			}
-			QTabWidget::pane { border: 2px inset #ffffff; background: #c0c0c0; }
-			QTabBar::tab { background: #a8a8a8; border: 2px outset #ffffff; padding: 6px 16px; }
-			QTabBar::tab:selected { background: #c0c0c0; }
-			QSlider::groove:horizontal { height: 7px; background: #686868; border-top: 2px solid #404040; border-left: 2px solid #404040; border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff; }
-			QSlider::sub-page:horizontal { background: #000080; border: 1px solid #000040; }
-			QSlider::handle:horizontal { width: 18px; margin: -9px 0; background: #d4d0c8; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff; border-right: 2px solid #404040; border-bottom: 2px solid #404040; }
-			QSlider::handle:horizontal:pressed { background: #b8b4ac; border-top-color: #404040; border-left-color: #404040; border-right-color: #ffffff; border-bottom-color: #ffffff; }
-		""")
+		body_font = load_body_font()
+		mono_font = load_mono_font()
+		self.setFont(QFont(body_font, 10))
 		layout = QVBoxLayout(self)
 		heading = QLabel("DOWNLOAD SETTINGS")
-		heading.setFont(QFont("Comic Sans MS", 14, QFont.Bold))
-		heading.setStyleSheet("background: #000080; color: white; padding: 7px; border: 2px outset white;")
+		heading.setFont(QFont(mono_font, 12, QFont.Bold))
+		heading.setStyleSheet("background: #141413; color: #f4f4f1; padding: 10px 14px; border: 1px solid #2a2a28; border-radius: 8px; letter-spacing: 1.5px;")
 		layout.addWidget(heading)
 		tabs = QTabWidget()
 		layout.addWidget(tabs, 1)
@@ -820,7 +785,8 @@ class LibrarySettingsDialog(QDialog):
 		advanced_layout.addWidget(self.disable_aac_pns)
 		tools_section = self._section("Tool paths — Advanced")
 		tools_layout = tools_section.layout()
-		note = QLabel("These overrides are optional. Leave them blank to use CSVMusic's bundled tools or automatic PATH detection.")
+		note = QLabel("These overrides are optional. Leave them blank to use MonoMusic's bundled tools or automatic PATH detection.")
+		note.setStyleSheet("color: #969690;")
 		note.setWordWrap(True)
 		tools_layout.addWidget(note)
 		self.ytdlp = QLineEdit(str(cfg.get("yt_dlp_path") or ""))
@@ -838,11 +804,12 @@ class LibrarySettingsDialog(QDialog):
 		connection_layout = QVBoxLayout(connection_page)
 		cookies_section = self._section("Connect your YouTube account — optional")
 		cookies_layout = cookies_section.layout()
-		explanation = QLabel("Most public songs work without signing in. For content that requires an account, CSVMusic can pass your signed-in YouTube session to yt-dlp. Cookies are the session tokens YouTube issues after login; CSVMusic does not collect your Google password.\n\nSign in below, finish Google's verification, and the popup will close when the session is recognized. A connection test runs automatically after import. Press Save to apply your choice.")
+		explanation = QLabel("Most public songs work without signing in. For content that requires an account, MonoMusic can pass your signed-in YouTube session to yt-dlp. Cookies are the session tokens YouTube issues after login; MonoMusic does not collect your Google password.\n\nSign in below, finish Google's verification, and the popup will close when the session is recognized. A connection test runs automatically after import. Press Save to apply your choice.")
+		explanation.setStyleSheet("color: #969690;")
 		explanation.setWordWrap(True)
 		cookies_layout.addWidget(explanation)
 		self.account_confirmed = QLabel("YouTube account — not checked")
-		self.account_confirmed.setFont(QFont("Comic Sans MS", 13, QFont.Bold))
+		self.account_confirmed.setFont(QFont(load_body_font(), 12, QFont.Bold))
 		self.account_confirmed.setWordWrap(True)
 		cookies_layout.addWidget(self.account_confirmed)
 		self.connect_youtube = QPushButton("Sign in to YouTube…")
@@ -923,7 +890,7 @@ class LibrarySettingsDialog(QDialog):
 		section_layout = QVBoxLayout(section)
 		section_layout.setContentsMargins(12, 10, 12, 12)
 		heading = QLabel(title)
-		heading.setFont(QFont("Comic Sans MS", 11, QFont.Bold))
+		heading.setFont(QFont(load_body_font(), 11, QFont.Bold))
 		section_layout.addWidget(heading)
 		return section
 
@@ -976,7 +943,7 @@ class LibrarySettingsDialog(QDialog):
 		self.session_status.setText(message)
 		self._account_verified = ok
 		self.account_confirmed.setText("✓ YouTube login confirmed — video access may vary" if ok else "YouTube account — not verified")
-		self.account_confirmed.setStyleSheet("color: #006000;" if ok else "color: #800000;")
+		self.account_confirmed.setStyleSheet("color: #f4f4f1;" if ok else "color: #969690;")
 		self.connect_youtube.setText("Sign out" if ok else "Sign in to YouTube…")
 		if ok:
 			self.account_confirmed.setToolTip("YouTube confirmed this session is signed in. The verification response does not provide a reliable account name.")
@@ -985,7 +952,7 @@ class LibrarySettingsDialog(QDialog):
 		if not self._account_verified:
 			self._connect_youtube()
 			return
-		answer = QMessageBox.question(self, "Sign out of CSVMusic?", "Disconnect this YouTube session from CSVMusic? This takes effect immediately, even if you cancel Settings. It does not sign you out of Google in other browsers or stop downloads already running.")
+		answer = QMessageBox.question(self, f"Sign out of {APP_NAME}?", f"Disconnect this YouTube session from {APP_NAME}? This takes effect immediately, even if you cancel Settings. It does not sign you out of Google in other browsers or stop downloads already running.")
 		if answer != QMessageBox.Yes:
 			return
 		# Forget the reference rather than deleting an externally supplied cookie file.
@@ -995,8 +962,8 @@ class LibrarySettingsDialog(QDialog):
 		self.use_cookies.setChecked(False)
 		self._account_verified = False
 		self.connect_youtube.setText("Sign in to YouTube…")
-		self.account_confirmed.setText("Signed out of CSVMusic")
-		self.account_confirmed.setStyleSheet("color: #000000;")
+		self.account_confirmed.setText(f"Signed out of {APP_NAME}")
+		self.account_confirmed.setStyleSheet("color: #f4f4f1;")
 		self.session_status.setText("Session disconnected. Sign in to connect a different account. Existing cookie files were not deleted; this does not revoke the Google session.")
 
 	def _youtube_test_finished(self) -> None:
@@ -1033,7 +1000,7 @@ class LibrarySettingsDialog(QDialog):
 		dialog.resize(560, 420)
 		layout = QVBoxLayout(dialog)
 		instructions = QLabel(
-			"CSVMusic does not collect your Google password. yt-dlp requires browser session cookies, not Google OAuth credentials.\n\n"
+			f"{APP_NAME} does not collect your Google password. yt-dlp requires browser session cookies, not Google OAuth credentials.\n\n"
 			"1. Open a new private/incognito browser window and sign into YouTube on Google's own page. Complete any verification there.\n"
 			"2. In that same tab, open https://www.youtube.com/robots.txt. Keep only this private tab open.\n"
 			"3. Export youtube.com cookies in Netscape format using a trusted extension from the yt-dlp guide below. Close the private window and do not reuse that session.\n"
@@ -1129,30 +1096,23 @@ class TrackAlternativesDialog(QDialog):
 		self.worker: AlternativesFetchWorker | None = None
 		self.setWindowTitle("Song Settings")
 		self.resize(700, 500)
-		self.setFont(QFont("Comic Sans MS", 9))
+		body_font = load_body_font()
+		mono_font = load_mono_font()
+		self.setFont(QFont(body_font, 10))
 		self.setStyleSheet("""
-			QDialog { background: #c0c0c0; color: #101010; }
-			QFrame#songSettingsSection { background: #c0c0c0; border: 2px outset #ffffff; }
-			QPushButton { background: #c0c0c0; border: 2px outset #ffffff; padding: 4px 9px; min-height: 20px; }
-			QPushButton:pressed { border: 2px inset #ffffff; }
-			QLineEdit, QListWidget { background: #ffffff; color: #101010; border: 2px inset #ffffff; padding: 3px; }
-			QListWidget::item { background: #ffffff; color: #101010; padding: 6px; }
-			QListWidget::item:selected { background: #000080; color: #ffffff; }
-			QTabWidget::pane { border: 2px inset #ffffff; background: #c0c0c0; }
-			QTabBar::tab { background: #a8a8a8; border: 2px outset #ffffff; padding: 6px 16px; }
-			QTabBar::tab:selected { background: #c0c0c0; }
-			QSlider::groove:horizontal { height: 7px; background: #686868; border-top: 2px solid #404040; border-left: 2px solid #404040; border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff; }
-			QSlider::sub-page:horizontal { background: #000080; border: 1px solid #000040; }
-			QSlider::handle:horizontal { width: 18px; margin: -9px 0; background: #d4d0c8; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff; border-right: 2px solid #404040; border-bottom: 2px solid #404040; }
-			QSlider::handle:horizontal:pressed { background: #b8b4ac; border-top-color: #404040; border-left-color: #404040; border-right-color: #ffffff; border-bottom-color: #ffffff; }
+			QDialog { background: #0d0d0c; color: #f4f4f1; }
+			QFrame#songSettingsSection { background: #161615; border: 1px solid #2a2a28; border-radius: 8px; }
+			QLineEdit, QListWidget { background: #111110; color: #f4f4f1; border: 1px solid #2e2e2b; border-radius: 7px; padding: 4px; }
+			QListWidget::item { background: #111110; color: #f4f4f1; padding: 6px; border-radius: 4px; }
+			QListWidget::item:selected { background: #f4f4f1; color: #0d0d0c; }
 		""")
 		layout = QVBoxLayout(self)
 		heading = QLabel("SONG SETTINGS")
-		heading.setFont(QFont("Comic Sans MS", 14, QFont.Bold))
-		heading.setStyleSheet("background: #000080; color: white; padding: 7px; border: 2px outset white;")
+		heading.setFont(QFont(mono_font, 12, QFont.Bold))
+		heading.setStyleSheet("background: #141413; color: #f4f4f1; padding: 10px 14px; border: 1px solid #2a2a28; border-radius: 8px; letter-spacing: 1.5px;")
 		layout.addWidget(heading)
 		song = QLabel(f"{track.get('title', '')}  —  {track.get('artists', '')}")
-		song.setFont(QFont("Comic Sans MS", 11, QFont.Bold))
+		song.setFont(QFont(body_font, 11, QFont.Bold))
 		song.setWordWrap(True)
 		layout.addWidget(song)
 		current_label = str(track.get("preferred_video_label") or track.get("preferred_video_id") or "")
@@ -1163,17 +1123,18 @@ class TrackAlternativesDialog(QDialog):
 			current_label = "Automatic matching (not downloaded yet)"
 		self.current_match = QLabel(f"Current selection: {current_label}")
 		self.current_match.setWordWrap(True)
-		self.current_match.setStyleSheet("background: #ffffff; border: 2px inset #ffffff; padding: 6px; color: #000080;")
+		self.current_match.setStyleSheet("background: #161615; border: 1px solid #2a2a28; border-radius: 7px; padding: 7px; color: #c8c8c2;")
 		layout.addWidget(self.current_match)
 		self.pending_match = QLabel("New selection: No change")
 		self.pending_match.setWordWrap(True)
-		self.pending_match.setStyleSheet("background: #ffffcc; border: 2px inset #ffffff; padding: 6px; font-weight: bold;")
+		self.pending_match.setStyleSheet("background: #1e1e1c; border: 1px solid #4a4a45; border-radius: 7px; padding: 7px; color: #f4f4f1; font-weight: bold;")
 		layout.addWidget(self.pending_match)
 		tabs = QTabWidget()
 		layout.addWidget(tabs, 1)
 		match_tab = QWidget()
 		match_layout = QVBoxLayout(match_tab)
 		self.status = QLabel("Searching YouTube and YouTube Music...")
+		self.status.setStyleSheet("color: #969690;")
 		self.status.setWordWrap(True)
 		match_layout.addWidget(self.status)
 		self.list = QListWidget()
@@ -1191,14 +1152,15 @@ class TrackAlternativesDialog(QDialog):
 		audio_section.setObjectName("songSettingsSection")
 		audio_section_layout = QVBoxLayout(audio_section)
 		audio_heading = QLabel("Individual sound level")
-		audio_heading.setFont(QFont("Comic Sans MS", 11, QFont.Bold))
+		audio_heading.setFont(QFont(body_font, 11, QFont.Bold))
 		audio_section_layout.addWidget(audio_heading)
 		audio_note = QLabel("Adjust only this song. 0 dB keeps its original level; negative values make it quieter and positive values make it louder.")
+		audio_note.setStyleSheet("color: #969690;")
 		audio_note.setWordWrap(True)
 		audio_section_layout.addWidget(audio_note)
 		self.volume_value = QLabel("0 dB")
 		self.volume_value.setAlignment(Qt.AlignCenter)
-		self.volume_value.setFont(QFont("Comic Sans MS", 12, QFont.Bold))
+		self.volume_value.setFont(QFont(mono_font, 12, QFont.Bold))
 		audio_section_layout.addWidget(self.volume_value)
 		self.volume = QSlider(Qt.Horizontal)
 		self.volume.setRange(-12, 12)
@@ -1306,17 +1268,11 @@ class LibraryGuideDialog(QDialog):
 		super().__init__(parent)
 		self.setWindowTitle(title)
 		self.resize(780, 650)
-		self.setFont(QFont("Comic Sans MS", 9))
-		self.setStyleSheet("""
-			QDialog { background: #c0c0c0; color: #101010; }
-			QTextBrowser { background: #ffffff; border: 2px inset #ffffff; padding: 10px; }
-			QPushButton { background: #c0c0c0; border: 2px outset #ffffff; padding: 5px 14px; font-weight: bold; }
-			QPushButton:pressed { border: 2px inset #ffffff; }
-		""")
+		self.setFont(QFont(load_body_font(), 10))
 		layout = QVBoxLayout(self)
 		title_label = QLabel(heading)
-		title_label.setFont(QFont("Comic Sans MS", 14, QFont.Bold))
-		title_label.setStyleSheet("background: #000080; color: white; padding: 7px; border: 2px outset white;")
+		title_label.setFont(QFont(load_mono_font(), 12, QFont.Bold))
+		title_label.setStyleSheet("background: #141413; color: #f4f4f1; padding: 10px 14px; border: 1px solid #2a2a28; border-radius: 8px; letter-spacing: 1.5px;")
 		layout.addWidget(title_label)
 		browser = QTextBrowser()
 		browser.setOpenExternalLinks(True)
@@ -1330,21 +1286,17 @@ class LibraryGuideDialog(QDialog):
 class DownloadLogDialog(QDialog):
 	def __init__(self, parent=None):
 		super().__init__(parent)
-		self.setWindowTitle("Library Download Log")
+		self.setWindowTitle(f"{APP_NAME} Download Log")
 		self.resize(820, 520)
-		self.setFont(QFont("Comic Sans MS", 9))
-		self.setStyleSheet("""
-			QDialog { background: #c0c0c0; color: #101010; }
-			QPlainTextEdit { background: #101010; color: #e8e8e8; border: 2px inset #ffffff; font-family: Consolas, monospace; }
-			QPushButton { background: #c0c0c0; border: 2px outset #ffffff; padding: 5px 14px; font-weight: bold; }
-			QPushButton:pressed { border: 2px inset #ffffff; }
-		""")
+		mono_font = load_mono_font()
+		self.setFont(QFont(load_body_font(), 10))
 		layout = QVBoxLayout(self)
 		heading = QLabel("DOWNLOAD PROCESS & ERROR LOG")
-		heading.setFont(QFont("Comic Sans MS", 14, QFont.Bold))
-		heading.setStyleSheet("background: #000080; color: white; padding: 7px; border: 2px outset white;")
+		heading.setFont(QFont(mono_font, 12, QFont.Bold))
+		heading.setStyleSheet("background: #141413; color: #f4f4f1; padding: 10px 14px; border: 1px solid #2a2a28; border-radius: 8px; letter-spacing: 1.5px;")
 		layout.addWidget(heading)
 		self.output = QPlainTextEdit()
+		self.output.setFont(QFont(mono_font, 9))
 		self.output.setReadOnly(True)
 		self.output.document().setMaximumBlockCount(5000)
 		self.output.setPlaceholderText("Download process notes, warnings, and errors will appear here.")
@@ -1377,36 +1329,42 @@ class DownloadLogDialog(QDialog):
 class StartupDisclaimerDialog(QDialog):
 	def __init__(self, parent=None, *, show_preference: bool = True):
 		super().__init__(parent)
-		self.setWindowTitle("CSVMusic - Before You Start")
+		self.setWindowTitle(f"{APP_NAME} — Before You Start")
 		self.setModal(True)
-		self.setMinimumSize(1000, 650)
-		self.resize(1000, 650)
-		self.setFont(QFont("Comic Sans MS", 10))
-		self.setStyleSheet("""
-			QDialog { background: #c0c0c0; color: #101010; font-family: "Comic Sans MS"; }
-			QLabel#disclaimerBanner {
-				background: #000080; color: #ffff00; border: 3px outset #ffffff;
-				padding: 12px; font-size: 19px; font-weight: bold;
-			}
-			QFrame#warningCard { background: #ffff99; border: 3px outset #ffffff; }
-			QFrame#dangerCard { background: #ffe0b2; border: 3px outset #ffffff; }
-			QFrame#infoCard { background: #cce8ff; border: 3px outset #ffffff; }
-			QLabel#cardText { color: #101010; font-family: "Comic Sans MS"; font-size: 10pt; }
-			QCheckBox { background: #ffffcc; border: 2px inset #ffffff; padding: 11px 18px; font-family: "Comic Sans MS"; font-size: 15px; font-weight: bold; }
-			QCheckBox::indicator { width: 30px; height: 30px; }
-			QPushButton {
-				background: #008000; color: white; border: 3px outset #ffffff;
-				padding: 9px 22px; font-family: "Comic Sans MS"; font-size: 12px; font-weight: bold;
-			}
-			QPushButton:pressed { border: 3px inset #ffffff; }
+		self.setMinimumSize(960, 620)
+		self.resize(980, 640)
+		body_font = load_body_font()
+		mono_font = load_mono_font()
+		self.setFont(QFont(body_font, 10))
+		self.setStyleSheet(f"""
+			QDialog {{ background: #0d0d0c; color: #f4f4f1; }}
+			QLabel#disclaimerBanner {{
+				background: #141413; color: #f4f4f1; border: 1px solid #2e2e2b; border-radius: 10px;
+				padding: 14px; font-family: "{mono_font}"; font-size: 13px; font-weight: bold; letter-spacing: 1.4px;
+			}}
+			QLabel#darkSideSubtitle {{
+				color: #969690; font-family: "{mono_font}"; font-size: 11px; letter-spacing: 1px;
+			}}
+			QFrame#warningCard, QFrame#dangerCard, QFrame#infoCard {{
+				background: #161615; border: 1px solid #2e2e2b; border-radius: 10px;
+			}}
+			QLabel#cardText {{ color: #d6d6d0; font-size: 10pt; }}
+			QCheckBox {{
+				background: #161615; border: 1px solid #2e2e2b; border-radius: 8px;
+				padding: 10px 16px; font-size: 12px; font-weight: 600; color: #f4f4f1;
+			}}
 		""")
 		layout = QVBoxLayout(self)
-		layout.setContentsMargins(14, 14, 14, 14)
+		layout.setContentsMargins(16, 16, 16, 16)
 		layout.setSpacing(10)
-		banner = QLabel("!!!  BEFORE YOU START  !!!" if show_preference else "SAFETY & SUPPORT")
+		banner = QLabel(f"{APP_NAME.upper()}  ·  BEFORE YOU START" if show_preference else f"{APP_NAME.upper()}  ·  SAFETY & SUPPORT")
 		banner.setObjectName("disclaimerBanner")
 		banner.setAlignment(Qt.AlignCenter)
 		layout.addWidget(banner)
+		subtitle = QLabel(DARK_SIDE_GREETING.upper())
+		subtitle.setObjectName("darkSideSubtitle")
+		subtitle.setAlignment(Qt.AlignCenter)
+		layout.addWidget(subtitle)
 		cards = QGridLayout()
 		cards.setHorizontalSpacing(10)
 		cards.setVerticalSpacing(10)
@@ -1414,17 +1372,17 @@ class StartupDisclaimerDialog(QDialog):
 		cards.setColumnStretch(1, 1)
 		cards.setRowStretch(0, 1)
 		cards.setRowStretch(1, 1)
-		cards.setRowMinimumHeight(0, 220)
-		cards.setRowMinimumHeight(1, 220)
+		cards.setRowMinimumHeight(0, 210)
+		cards.setRowMinimumHeight(1, 210)
 
 		def add_card(row: int, column: int, object_name: str, text: str) -> None:
 			card = QFrame()
 			card.setObjectName(object_name)
-			card.setMinimumHeight(220)
+			card.setMinimumHeight(210)
 			card.setMaximumHeight(220)
 			card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 			card_layout = QVBoxLayout(card)
-			card_layout.setContentsMargins(12, 10, 12, 10)
+			card_layout.setContentsMargins(14, 12, 14, 12)
 			label = QLabel(text)
 			label.setObjectName("cardText")
 			label.setTextFormat(Qt.RichText)
@@ -1435,31 +1393,31 @@ class StartupDisclaimerDialog(QDialog):
 			cards.addWidget(card, row, column)
 
 		add_card(0, 0, "warningCard", """
-			<font color="#000080" size="5"><b>1. Try to avoid enormous playlists</b></font><br><br>
-			Large playlists are supported, but they naturally require many more page loads, searches, downloads, and metadata operations. This means they can take a long time and are more likely to encounter incomplete public metadata, temporary service limits, or an interrupted scan.
+			<font color="#f4f4f1" size="4"><b>01 · Avoid enormous playlists</b></font><br><br>
+			Large playlists are supported, but they require many more page loads, searches, downloads, and metadata operations. They take longer and are more likely to encounter incomplete public metadata, temporary service limits, or interrupted scans.
 		""")
-		add_card(0, 1, "dangerCard", """
-			<font color="#804000" size="5"><b>2. YouTube requests and throttling</b></font><br><br>
-			YouTube sometimes slows or temporarily rejects repeated requests with HTTP 403 errors, rate limits, sign-in checks, or extraction failures. These are usually service protections rather than a broken playlist. CSVMusic adds pauses and throttling to reduce the chance, and waiting before retrying often helps.<br><br>
-			<a href="https://github.com/yt-dlp/yt-dlp"><b>yt-dlp project</b></a> &nbsp;|&nbsp;
-			<a href="https://github.com/yt-dlp/yt-dlp/wiki/FAQ"><b>yt-dlp FAQ</b></a>
+		add_card(0, 1, "dangerCard", f"""
+			<font color="#f4f4f1" size="4"><b>02 · YouTube requests and throttling</b></font><br><br>
+			YouTube sometimes slows or temporarily rejects repeated requests with HTTP 403 errors, rate limits, sign-in checks, or extraction failures. {APP_NAME} adds pauses and throttling to reduce this; waiting before retrying often helps.<br><br>
+			<a href="https://github.com/yt-dlp/yt-dlp" style="color: #f4f4f1;"><b>yt-dlp project</b></a> &nbsp;|&nbsp;
+			<a href="https://github.com/yt-dlp/yt-dlp/wiki/FAQ" style="color: #f4f4f1;"><b>yt-dlp FAQ</b></a>
 		""")
 		add_card(1, 0, "infoCard", """
-			<font color="#000080" size="5"><b>3. Review automatic results</b></font><br><br>
-			Song matching and scraped metadata are not guaranteed to be correct. Review yellow low-confidence entries and use Song Settings to choose alternatives. Only download media you are authorized to access and use.
+			<font color="#f4f4f1" size="4"><b>03 · Review automatic results</b></font><br><br>
+			Song matching and scraped metadata are not guaranteed to be accurate. Review entries flagged for review and use Song Settings to pick alternatives. Only download media you are authorized to access and use.
 		""")
-		add_card(1, 1, "infoCard", """
-			<font color="#000080" size="5"><b>4. Need help?</b></font><br><br>
-			Open the Download Log and include the relevant error. Remove personal paths, cookies, tokens, or account details before sharing logs.<br><br>
-			<a href="https://github.com/angall1/CSVMusic/issues"><b>Post a GitHub issue</b></a> &nbsp;|&nbsp;
-			<a href="https://www.reddit.com/user/agalli/"><b>Message agalli on Reddit</b></a><br><br>
-			<a href="https://buymeacoffee.com/agalli"><b>Enjoying CSVMusic? Buy me a coffee</b></a>
+		add_card(1, 1, "infoCard", f"""
+			<font color="#f4f4f1" size="4"><b>04 · Credits &amp; diagnostics</b></font><br><br>
+			Open the Download Log and include the relevant error if troubleshooting. Remove personal paths, cookies, or tokens before sharing logs.<br><br>
+			Based on <a href="{CREATOR_REPO_URL}" style="color: #f4f4f1;"><b>CSVMusic</b></a> by <b>{CREATOR_NAME}</b> &nbsp;|&nbsp;
+			<a href="{CREATOR_ISSUES_URL}" style="color: #f4f4f1;"><b>Upstream issues</b></a>
 		""")
 		layout.addLayout(cards, 1)
 		self.hide_next_time = QCheckBox("Don't show this disclaimer again")
 		self.hide_next_time.setVisible(show_preference)
 		layout.addWidget(self.hide_next_time, 0, Qt.AlignCenter)
-		continue_button = QPushButton("I UNDERSTAND - CONTINUE" if show_preference else "CLOSE")
+		continue_button = QPushButton("I UNDERSTAND — CONTINUE" if show_preference else "CLOSE")
+		continue_button.setObjectName("primaryAction")
 		continue_button.clicked.connect(self._continue)
 		layout.addWidget(continue_button, 0, Qt.AlignCenter)
 
@@ -1473,10 +1431,10 @@ class LibraryModeDialog(QDialog):
 	tracks_ready = Signal(object, str, str, str)
 	legacy_mode_requested = Signal()
 
-	def __init__(self, parent=None):
+	def __init__(self, parent=None, *, defer_startup_disclaimer: bool = False):
 		super().__init__(parent)
-		self.setWindowTitle("CSVMusic Library Mode")
-		self.resize(1280, 800)
+		self.setWindowTitle(APP_NAME)
+		self.resize(1280, 820)
 		self.library_path = settings_path().parent / "library.json"
 		self.library = self._load_or_create()
 		self.scan_queue: list[dict] = []
@@ -1510,11 +1468,19 @@ class LibraryModeDialog(QDialog):
 		self.download_row_targets: dict[int, tuple[str, int]] = {}
 		self.download_log_dialog = DownloadLogDialog(self)
 		self.header_font_family = self._load_header_font()
+		self._startup_prompts_started = False
 		self._build_ui()
 		self._refresh()
 		QTimer.singleShot(1000, self._check_youtube_at_startup)
+		if not defer_startup_disclaimer:
+			QTimer.singleShot(0, self.run_startup_prompts)
+
+	def run_startup_prompts(self) -> None:
+		if self._startup_prompts_started:
+			return
+		self._startup_prompts_started = True
 		if not bool(load_settings().get("hide_startup_disclaimer", False)):
-			QTimer.singleShot(0, self._show_startup_disclaimer)
+			self._show_startup_disclaimer()
 		else:
 			QTimer.singleShot(1500, self._start_update_check)
 
@@ -1569,13 +1535,13 @@ class LibraryModeDialog(QDialog):
 		if settings.get("skipped_update_version") == update.version:
 			return
 		message = QMessageBox(self)
-		message.setWindowTitle("Update Available")
+		message.setWindowTitle("Upstream CSVMusic Update Available")
 		message.setIcon(QMessageBox.Information)
-		message.setText(f"CSVMusic {update.version} is available.")
+		message.setText(f"CSVMusic {update.version} is available upstream.")
 		message.setInformativeText(
-			f"You are currently running CSVMusic {APP_VERSION}. Would you like to open the download page?"
+			f"MonoMusic {APP_VERSION} is maintained separately. View the upstream CSVMusic release notes?"
 		)
-		download_button = message.addButton("Download Update", QMessageBox.AcceptRole)
+		download_button = message.addButton("View Upstream Release", QMessageBox.AcceptRole)
 		message.addButton("Remind Me Later", QMessageBox.RejectRole)
 		skip_button = message.addButton("Skip This Version", QMessageBox.DestructiveRole)
 		message.exec()
@@ -1595,122 +1561,35 @@ class LibraryModeDialog(QDialog):
 		return new_library()
 
 	def _load_header_font(self) -> str:
-		font_path = resource_base() / "fonts" / "VCR_OSD_MONO_HEADERS.ttf"
-		if font_path.exists():
-			font_id = QFontDatabase.addApplicationFont(str(font_path))
-			if font_id != -1:
-				families = QFontDatabase.applicationFontFamilies(font_id)
-				if families:
-					return families[0]
-		return "Tahoma"
+		return load_body_font()
 
 	def _build_ui(self) -> None:
-		self.setFont(QFont("Comic Sans MS", 9))
-		self.setStyleSheet("""
-			QDialog { background: #c0c0c0; color: #101010; font-family: "Comic Sans MS"; }
-			QWidget#libraryHeader {
-				background: #000080; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #000000; border-bottom: 2px solid #000000;
-			}
-			QWidget#addPanel, QWidget#downloadPanel, QWidget#bottomPanel {
-				background: #c0c0c0; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #404040; border-bottom: 2px solid #404040;
-			}
-			QWidget#bottomPanel { border-bottom: 4px solid #808080; }
-			QPushButton, QToolButton, QComboBox {
-				background: #c0c0c0;
-				border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #000000; border-bottom: 2px solid #000000;
-				padding: 4px 8px; min-height: 21px; color: #101010;
-				font-size: 10pt; font-weight: 600;
-			}
-			QPushButton:pressed, QToolButton:pressed {
-				background: #c0c0c0; border-top: 2px solid #000000; border-left: 2px solid #000000;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff;
-			}
-			QPushButton:checked { background: #000080; color: #ffffff; }
-			QLineEdit, QTreeWidget {
-				background: #ffffff; border-top: 2px solid #404040; border-left: 2px solid #404040;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff;
-				selection-background-color: #000080; selection-color: #ffffff;
-			}
-			QHeaderView::section {
-				background: #c0c0c0;
-				border-top: 1px solid #ffffff; border-left: 1px solid #ffffff;
-				border-right: 1px solid #000000; border-bottom: 1px solid #000000;
-				padding: 4px; font-weight: 600;
-			}
-			QProgressBar {
-				background: #ffffff; border-top: 2px solid #404040; border-left: 2px solid #404040;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff;
-				text-align: center; min-height: 18px;
-			}
-			QProgressBar::chunk { background: #000080; border-right: 2px solid #c0c0c0; }
-			QScrollBar:vertical {
-				background: #a8a8a8; width: 18px; margin: 18px 0 18px 0;
-				border-top: 2px solid #505050; border-left: 2px solid #505050;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff;
-			}
-			QScrollBar::handle:vertical {
-				min-height: 30px;
-				background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #f4f4f4, stop:0.18 #d8d8d8, stop:0.72 #b8b8b8, stop:1 #8c8c8c);
-				border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #404040; border-bottom: 2px solid #404040;
-			}
-			QScrollBar::handle:vertical:hover { background: #dcdcdc; }
-			QScrollBar::handle:vertical:pressed {
-				background: #a8a8a8; border-top: 2px solid #404040; border-left: 2px solid #404040;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff;
-			}
-			QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
-				height: 18px; background: #c0c0c0;
-				border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #404040; border-bottom: 2px solid #404040;
-			}
-			QScrollBar::sub-line:vertical { subcontrol-position: top; subcontrol-origin: margin; }
-			QScrollBar::add-line:vertical { subcontrol-position: bottom; subcontrol-origin: margin; }
-			QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: #a8a8a8; }
-			QScrollBar:horizontal {
-				background: #a8a8a8; height: 18px; margin: 0 18px 0 18px;
-				border-top: 2px solid #505050; border-left: 2px solid #505050;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff;
-			}
-			QScrollBar::handle:horizontal {
-				min-width: 30px;
-				background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #f4f4f4, stop:0.18 #d8d8d8, stop:0.72 #b8b8b8, stop:1 #8c8c8c);
-				border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #404040; border-bottom: 2px solid #404040;
-			}
-			QScrollBar::handle:horizontal:hover { background: #dcdcdc; }
-			QScrollBar::handle:horizontal:pressed {
-				background: #a8a8a8; border-top: 2px solid #404040; border-left: 2px solid #404040;
-				border-right: 2px solid #ffffff; border-bottom: 2px solid #ffffff;
-			}
-			QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
-				width: 18px; background: #c0c0c0;
-				border-top: 2px solid #ffffff; border-left: 2px solid #ffffff;
-				border-right: 2px solid #404040; border-bottom: 2px solid #404040;
-			}
-			QScrollBar::sub-line:horizontal { subcontrol-position: left; subcontrol-origin: margin; }
-			QScrollBar::add-line:horizontal { subcontrol-position: right; subcontrol-origin: margin; }
-			QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: #a8a8a8; }
-			QMenu { background: #c0c0c0; border: 2px outset #ffffff; }
-			QMenu::item:selected { background: #000080; color: #ffffff; }
-		""")
+		body_font = load_body_font()
+		mono_font = load_mono_font()
+		self.setFont(QFont(body_font, 10))
 		header_font = QFont(self.header_font_family, 13)
 		header_font.setBold(True)
 		layout = QVBoxLayout(self)
-		layout.setContentsMargins(12, 12, 12, 12)
-		layout.setSpacing(8)
+		layout.setContentsMargins(14, 14, 14, 10)
+		layout.setSpacing(10)
 		header = QWidget()
 		header.setObjectName("libraryHeader")
 		header_layout = QHBoxLayout(header)
-		header_layout.setContentsMargins(8, 4, 5, 4)
+		header_layout.setContentsMargins(14, 10, 12, 10)
 		header_layout.setSpacing(10)
-		title = QLabel(f"CSVMusic  v{APP_VERSION}")
-		title.setFont(QFont(self.header_font_family, 15))
-		title.setStyleSheet("color: white;")
+		brand_mark = QLabel()
+		brand_mark.setPixmap(monomusic_mark_pixmap(29, inverted=True))
+		brand_mark.setFixedSize(29, 29)
+		header_layout.addWidget(brand_mark)
+		title = QLabel("monomusic<span style='color:#969690;'>.</span>")
+		title.setTextFormat(Qt.RichText)
+		title.setFont(QFont(body_font, 16, QFont.Bold))
+		title.setStyleSheet("color: #f4f4f1;")
 		header_layout.addWidget(title)
+		version_pill = QLabel(f"v{APP_VERSION}  ·  DARK")
+		version_pill.setFont(QFont(mono_font, 8, QFont.Bold))
+		version_pill.setStyleSheet("color: #969690; background: #1e1e1c; border: 1px solid #2e2e2b; border-radius: 10px; padding: 3px 9px;")
+		header_layout.addWidget(version_pill)
 		header_layout.addStretch(1)
 		for label, icon_kind, callback in (
 			("Sync", "sync", self._open_device_sync),
@@ -1722,9 +1601,8 @@ class LibraryModeDialog(QDialog):
 		):
 			button = QPushButton(label)
 			button.setIcon(_header_button_icon(icon_kind))
-			button.setIconSize(QSize(22, 22))
-			button.setFlat(True)
-			button.setStyleSheet("QPushButton { color: #101010; min-width: 70px; }")
+			button.setIconSize(QSize(18, 18))
+			button.setStyleSheet("QPushButton { background: #1e1e1c; color: #f4f4f1; border: 1px solid #353532; border-radius: 8px; padding: 5px 10px; min-width: 72px; } QPushButton:hover { background: #2a2a27; border-color: #565650; }")
 			if callable(callback):
 				button.clicked.connect(callback)
 			else:
@@ -1733,29 +1611,29 @@ class LibraryModeDialog(QDialog):
 		layout.addWidget(header)
 
 		upper = QHBoxLayout()
-		upper.setSpacing(8)
+		upper.setSpacing(10)
 		add_panel = QWidget()
 		add_panel.setObjectName("addPanel")
 		add_panel.setMinimumHeight(178)
 		add_layout = QVBoxLayout(add_panel)
-		add_layout.setContentsMargins(12, 10, 12, 10)
+		add_layout.setContentsMargins(14, 12, 14, 12)
 		add_title = QLabel("Add to library")
 		add_title.setFont(header_font)
 		add_layout.addWidget(add_title)
 		url_description = QLabel("Public playlists and albums: Spotify, YouTube Music, Apple Music, Deezer, and Amazon Music")
-		url_description.setStyleSheet("color: #505050; font-size: 11px;")
+		url_description.setStyleSheet("color: #969690; font-size: 11px;")
 		add_layout.addWidget(url_description)
 		url_row = QHBoxLayout()
 		self.urls_input = QLineEdit()
 		self.urls_input.setPlaceholderText("Paste playlist URL")
 		self.urls_input.returnPressed.connect(self._add_urls)
 		add_button = QToolButton()
+		add_button.setObjectName("primaryAction")
 		add_button.setIcon(_add_playlist_icon())
-		add_button.setIconSize(QSize(24, 24))
+		add_button.setIconSize(QSize(20, 20))
 		add_button.setToolTip("Add playlist")
 		add_button.setAccessibleName("Add playlist")
-		add_button.setFixedSize(42, 38)
-		add_button.setStyleSheet("QToolButton { background: #008000; }")
+		add_button.setFixedSize(40, 36)
 		add_button.clicked.connect(self._add_urls)
 		url_row.addWidget(self.urls_input, 1)
 		url_row.addWidget(add_button)
@@ -1763,7 +1641,7 @@ class LibraryModeDialog(QDialog):
 		add_layout.addSpacing(8)
 		csv_divider = QFrame()
 		csv_divider.setFrameShape(QFrame.HLine)
-		csv_divider.setFrameShadow(QFrame.Sunken)
+		csv_divider.setStyleSheet("background: #2a2a28; max-height: 1px; border: none;")
 		add_layout.addWidget(csv_divider)
 		add_layout.addSpacing(6)
 		csv_row = QHBoxLayout()
@@ -1771,11 +1649,11 @@ class LibraryModeDialog(QDialog):
 		csv_text = QVBoxLayout()
 		csv_text.setSpacing(2)
 		csv_heading = QLabel("OR IMPORT A CSV PLAYLIST")
-		csv_heading.setFont(QFont("Comic Sans MS", 9, QFont.Bold))
-		csv_heading.setStyleSheet("color: #000080;")
-		csv_description = QLabel("Import a TuneMyMusic, Exportify, or compatible CSVMusic CSV directly into this library.")
+		csv_heading.setFont(QFont(mono_font, 8, QFont.Bold))
+		csv_heading.setStyleSheet("color: #f4f4f1; letter-spacing: 0.8px;")
+		csv_description = QLabel("Import a TuneMyMusic, Exportify, or compatible CSV playlist directly into this library.")
 		csv_description.setWordWrap(True)
-		csv_description.setStyleSheet("color: #505050; font-size: 9pt;")
+		csv_description.setStyleSheet("color: #969690; font-size: 11px;")
 		csv_text.addWidget(csv_heading)
 		csv_text.addWidget(csv_description)
 		csv_button = QPushButton("Add CSV...")
@@ -1787,7 +1665,7 @@ class LibraryModeDialog(QDialog):
 		add_layout.addLayout(csv_row)
 		path_row = QHBoxLayout()
 		self.path_label = QLabel(str(self.library_path))
-		self.path_label.setStyleSheet("color: #505050; font-size: 10px;")
+		self.path_label.setStyleSheet("color: #969690; font-size: 10px;")
 		self.path_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
 		open_button = QPushButton("Open Library...")
 		open_button.clicked.connect(self._open_library)
@@ -1826,7 +1704,7 @@ class LibraryModeDialog(QDialog):
 		download_panel.setObjectName("downloadPanel")
 		download_panel.setMinimumHeight(178)
 		download_layout = QVBoxLayout(download_panel)
-		download_layout.setContentsMargins(12, 10, 12, 10)
+		download_layout.setContentsMargins(14, 12, 14, 12)
 		download_title = QLabel("Download activity")
 		download_title.setFont(header_font)
 		download_layout.addWidget(download_title)
@@ -1834,12 +1712,12 @@ class LibraryModeDialog(QDialog):
 		self.download_cover = QLabel("♫")
 		self.download_cover.setAlignment(Qt.AlignCenter)
 		self.download_cover.setFixedSize(58, 58)
-		self.download_cover.setFont(QFont("Comic Sans MS", 20, QFont.Bold))
-		self.download_cover.setStyleSheet("background: #606060; color: white; border: 2px inset #ffffff;")
+		self.download_cover.setFont(QFont(body_font, 20, QFont.Bold))
+		self.download_cover.setStyleSheet("background: #1e1e1c; color: #f4f4f1; border: 1px solid #353532; border-radius: 8px;")
 		download_identity.addWidget(self.download_cover, 0, Qt.AlignTop)
 		download_identity_text = QVBoxLayout()
 		self.download_target = QLabel("Target playlist: None selected")
-		self.download_target.setStyleSheet("font-size: 13px; font-weight: bold; color: #101010;")
+		self.download_target.setStyleSheet("font-size: 13px; font-weight: bold; color: #f4f4f1;")
 		self.download_target.setWordWrap(True)
 		self.download_target.setMinimumWidth(0)
 		self.download_target.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -1852,7 +1730,7 @@ class LibraryModeDialog(QDialog):
 		download_identity.addLayout(download_identity_text, 1)
 		download_layout.addLayout(download_identity)
 		self.download_activity = QLabel("Ready")
-		self.download_activity.setStyleSheet("font-weight: bold; color: #000080;")
+		self.download_activity.setStyleSheet("font-weight: bold; color: #f4f4f1;")
 		self.download_activity.setWordWrap(True)
 		self.download_activity.setMinimumWidth(0)
 		self.download_activity.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
@@ -1861,7 +1739,7 @@ class LibraryModeDialog(QDialog):
 		self.download_detail.setWordWrap(True)
 		self.download_detail.setMinimumWidth(0)
 		self.download_detail.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-		self.download_detail.setStyleSheet("color: #404040; font-size: 11px;")
+		self.download_detail.setStyleSheet("color: #969690; font-size: 11px;")
 		download_layout.addWidget(self.download_detail)
 		self.download_eta = None
 		self.download_eta_label = DownloadClock()
@@ -1870,9 +1748,10 @@ class LibraryModeDialog(QDialog):
 		self.download_eta_timer.timeout.connect(self._update_download_eta)
 		download_buttons = QHBoxLayout()
 		self.download_button = QPushButton("Download")
-		self.download_button.setIcon(_download_icon())
-		self.download_button.setIconSize(QSize(24, 24))
-		self.download_button.setStyleSheet("QPushButton { background: #008000; color: white; font-weight: bold; padding: 5px 12px; }")
+		self.download_button.setObjectName("primaryAction")
+		self.download_button.setIcon(_download_icon(dark_ink=True))
+		self.download_button.setIconSize(QSize(18, 18))
+		self.download_button.setStyleSheet("QPushButton { background: #f4f4f1; color: #0d0d0c; border: 1px solid #f4f4f1; font-weight: bold; padding: 6px 14px; } QPushButton:hover { background: #ffffff; } QPushButton:disabled { background: #2b2b28; color: #6d6d68; border-color: #2b2b28; }")
 		self.download_button.clicked.connect(self._start_download)
 		self.download_hint_style = self.download_button.styleSheet()
 		self.download_hint_ticks = 0
@@ -1882,13 +1761,13 @@ class LibraryModeDialog(QDialog):
 		self.download_button.clicked.connect(self._stop_download_hint)
 		self.stop_download_button = QPushButton("Stop")
 		self.stop_download_button.setIcon(_stop_icon())
-		self.stop_download_button.setIconSize(QSize(24, 24))
-		self.stop_download_button.setStyleSheet("QPushButton { background: #b00000; color: white; font-weight: bold; padding: 5px 10px; }")
+		self.stop_download_button.setIconSize(QSize(18, 18))
+		self.stop_download_button.setStyleSheet("QPushButton { background: #1e1e1c; color: #f4f4f1; border: 1px solid #4a4a45; font-weight: bold; padding: 6px 12px; } QPushButton:disabled { background: #151514; color: #5d5d58; border-color: #242422; }")
 		self.stop_download_button.setEnabled(False)
 		self.stop_download_button.clicked.connect(self._stop_download)
 		self.download_log_button = QPushButton("Log")
 		self.download_log_button.setIcon(_paper_icon())
-		self.download_log_button.setIconSize(QSize(24, 24))
+		self.download_log_button.setIconSize(QSize(18, 18))
 		self.download_log_button.clicked.connect(self._show_download_log)
 		download_buttons.addWidget(self.download_button)
 		download_buttons.addWidget(self.stop_download_button)
@@ -1904,7 +1783,7 @@ class LibraryModeDialog(QDialog):
 		left = QWidget()
 		left.setObjectName("bottomPanel")
 		left_layout = QVBoxLayout(left)
-		left_layout.setContentsMargins(8, 7, 8, 8)
+		left_layout.setContentsMargins(10, 10, 10, 10)
 		playlist_heading = QGridLayout()
 		playlist_heading.setContentsMargins(0, 0, 0, 0)
 		playlist_heading.setHorizontalSpacing(7)
@@ -1918,15 +1797,15 @@ class LibraryModeDialog(QDialog):
 		playlist_actions_layout.setContentsMargins(0, 0, 0, 0)
 		playlist_actions_layout.setSpacing(6)
 		download_all = QPushButton("Download All")
-		download_all.setIcon(_download_icon())
-		download_all.setIconSize(QSize(24, 24))
-		download_all.setStyleSheet("QPushButton { background: #008000; color: white; font-weight: bold; padding: 4px 9px; }")
+		download_all.setObjectName("primaryAction")
+		download_all.setIcon(_download_icon(dark_ink=True))
+		download_all.setIconSize(QSize(18, 18))
+		download_all.setStyleSheet("QPushButton { background: #f4f4f1; color: #0d0d0c; border: 1px solid #f4f4f1; font-weight: bold; padding: 5px 11px; } QPushButton:hover { background: #ffffff; }")
 		download_all.clicked.connect(self._download_all_playlists)
 		playlist_actions_layout.addWidget(download_all)
 		rescan_all = QPushButton("Rescan All")
 		rescan_all.setIcon(_rescan_all_icon())
-		rescan_all.setIconSize(QSize(34, 26))
-		rescan_all.setStyleSheet("QPushButton { background: #008000; color: white; font-weight: bold; padding: 4px 10px; }")
+		rescan_all.setIconSize(QSize(26, 20))
 		rescan_all.clicked.connect(self._rescan_all)
 		playlist_actions_layout.addWidget(rescan_all)
 		scan_unscanned = QPushButton("Scan Unscanned")
@@ -1940,9 +1819,9 @@ class LibraryModeDialog(QDialog):
 		self.playlist_search.textChanged.connect(self._filter_playlists)
 		playlist_search_row.addWidget(self.playlist_search, 1)
 		self.clear_playlist_search = QToolButton()
-		self.clear_playlist_search.setText("X")
-		self.clear_playlist_search.setFixedSize(24, 24)
-		self.clear_playlist_search.setStyleSheet("QToolButton { background: #c00000; color: white; font-weight: bold; font-size: 11px; }")
+		self.clear_playlist_search.setIcon(_clear_search_icon())
+		self.clear_playlist_search.setIconSize(QSize(12, 12))
+		self.clear_playlist_search.setFixedSize(26, 26)
 		self.clear_playlist_search.setToolTip("Clear playlist search")
 		self.clear_playlist_search.setAccessibleName("Clear playlist search")
 		self.clear_playlist_search.clicked.connect(self.playlist_search.clear)
@@ -1952,8 +1831,8 @@ class LibraryModeDialog(QDialog):
 		playlist_heading.addLayout(playlist_search_row, 1, 0, 1, 3)
 		open_output = QToolButton()
 		open_output.setIcon(_folder_icon())
-		open_output.setIconSize(QSize(28, 24))
-		open_output.setFixedSize(42, 34)
+		open_output.setIconSize(QSize(22, 20))
+		open_output.setFixedSize(38, 32)
 		open_output.setToolTip("Open the library output folder")
 		open_output.setAccessibleName("Open output folder")
 		open_output.clicked.connect(self._open_output_folder)
@@ -1974,7 +1853,7 @@ class LibraryModeDialog(QDialog):
 		right = QWidget()
 		right.setObjectName("bottomPanel")
 		right_layout = QVBoxLayout(right)
-		right_layout.setContentsMargins(8, 7, 8, 8)
+		right_layout.setContentsMargins(10, 10, 10, 10)
 		right_actions = QGridLayout()
 		right_actions.setContentsMargins(0, 0, 0, 0)
 		right_actions.setHorizontalSpacing(8)
@@ -1995,9 +1874,9 @@ class LibraryModeDialog(QDialog):
 		self.song_search.textChanged.connect(self._show_tracks)
 		search_layout.addWidget(self.song_search)
 		clear_search = QToolButton()
-		clear_search.setText("X")
-		clear_search.setFixedSize(24, 24)
-		clear_search.setStyleSheet("QToolButton { background: #c00000; color: white; font-weight: bold; font-size: 11px; }")
+		clear_search.setIcon(_clear_search_icon())
+		clear_search.setIconSize(QSize(12, 12))
+		clear_search.setFixedSize(26, 26)
 		clear_search.setToolTip("Clear song search")
 		clear_search.setAccessibleName("Clear song search")
 		clear_search.clicked.connect(self.song_search.clear)
@@ -2011,8 +1890,8 @@ class LibraryModeDialog(QDialog):
 		song_actions.addWidget(self.load_more_tracks_button)
 		self.playlist_folder_button = QToolButton()
 		self.playlist_folder_button.setIcon(_folder_icon())
-		self.playlist_folder_button.setIconSize(QSize(24, 24))
-		self.playlist_folder_button.setFixedSize(40, 32)
+		self.playlist_folder_button.setIconSize(QSize(22, 20))
+		self.playlist_folder_button.setFixedSize(38, 32)
 		self.playlist_folder_button.setAccessibleName("Open selected playlist folder")
 		self.playlist_folder_button.setToolTip("Select one playlist to open its download folder")
 		self.playlist_folder_button.setEnabled(False)
@@ -2038,20 +1917,50 @@ class LibraryModeDialog(QDialog):
 		left.setMinimumWidth(500)
 		splitter.setSizes([512, 768])
 		layout.addWidget(splitter, 1)
+
+		status_row = QHBoxLayout()
+		status_row.setContentsMargins(2, 0, 2, 0)
 		self.status = QLabel()
-		self.youtube_account_status = QLabel()
-		layout.addWidget(self.youtube_account_status)
 		self.status.setWordWrap(True)
-		layout.addWidget(self.status)
-		body_font = QFont("Comic Sans MS", 9)
+		self.status.setStyleSheet("color: #c8c8c2; font-size: 11px;")
+		self.youtube_account_status = QLabel()
+		self.youtube_account_status.setStyleSheet("color: #969690; font-size: 11px;")
+		status_row.addWidget(self.status, 1)
+		status_row.addWidget(self.youtube_account_status)
+		layout.addLayout(status_row)
+
+		footer_bar = QFrame()
+		footer_bar.setObjectName("footerBar")
+		footer_layout = QHBoxLayout(footer_bar)
+		footer_layout.setContentsMargins(6, 8, 6, 2)
+		footer_left = QLabel(f"{APP_NAME.upper()}  ·  {DARK_SIDE_GREETING.upper()}")
+		footer_left.setFont(QFont(mono_font, 8))
+		footer_left.setStyleSheet("color: #787872; letter-spacing: 0.9px;")
+		footer_right = QLabel(
+			f'ORIGINALLY <a href="{CREATOR_REPO_URL}" style="color:#f4f4f1;text-decoration:underline;">CSVMUSIC</a> BY {CREATOR_NAME.upper()}'
+		)
+		footer_right.setFont(QFont(mono_font, 8))
+		footer_right.setStyleSheet("color: #969690; letter-spacing: 0.7px;")
+		footer_right.setTextFormat(Qt.RichText)
+		footer_right.setOpenExternalLinks(True)
+		footer_layout.addWidget(footer_left)
+		footer_layout.addStretch(1)
+		footer_layout.addWidget(footer_right)
+		layout.addWidget(footer_bar)
+
+		body_qfont = QFont(body_font, 10)
 		for widget in self.findChildren(QWidget):
-			widget.setFont(body_font)
-		title.setFont(QFont(self.header_font_family, 15))
+			widget.setFont(body_qfont)
+		title.setFont(QFont(body_font, 16, QFont.Bold))
+		version_pill.setFont(QFont(mono_font, 8, QFont.Bold))
+		csv_heading.setFont(QFont(mono_font, 8, QFont.Bold))
+		footer_left.setFont(QFont(mono_font, 8))
+		footer_right.setFont(QFont(mono_font, 8))
 		for heading in (add_title, download_title, playlist_heading_label, songs_heading):
 			font = QFont(self.header_font_family, 13)
 			font.setBold(True)
 			heading.setFont(font)
-		self.playlist_tree.header().setFont(QFont(self.header_font_family, 9))
+		self.playlist_tree.header().setFont(QFont(mono_font, 9))
 
 	def _placeholder_message(self, message: str) -> None:
 		self.status.setText(message)
@@ -2107,19 +2016,22 @@ class LibraryModeDialog(QDialog):
 		DeviceSyncDialog(self.library, self).exec()
 
 	def _open_tutorial(self) -> None:
-		html = """
+		body_font = load_body_font()
+		html = f"""
 		<style>
-			body { font-family: 'Comic Sans MS'; font-size: 11pt; color: #101010; }
-			h2 { color: #000080; margin-top: 18px; }
-			h3 { color: #006000; margin-top: 14px; }
-			li { margin-bottom: 7px; }
-			.note { background: #ffffcc; border: 1px solid #808000; padding: 8px; }
+			body {{ font-family: '{body_font}'; font-size: 11pt; color: #f4f4f1; background: #111110; }}
+			h2 {{ color: #ffffff; margin-top: 18px; border-bottom: 1px solid #2a2a28; padding-bottom: 4px; }}
+			h3 {{ color: #d4d4ce; margin-top: 14px; }}
+			li {{ margin-bottom: 7px; color: #d6d6d0; }}
+			p {{ color: #d6d6d0; }}
+			a {{ color: #ffffff; }}
+			.note {{ background: #1a1a18; border: 1px solid #3e3e3a; border-radius: 6px; padding: 10px; color: #f4f4f1; }}
 		</style>
 		<h2>1. Add and scan a playlist</h2>
 		<ol>
 			<li>Paste a public Spotify, YouTube Music, or Apple Music playlist URL into <b>Add to library</b>.</li>
-			<li>Press the green add button. A new, unscanned playlist appears in red.</li>
-			<li>Press that playlist's green refresh button. Keep CSVMusic open while it captures and verifies the track list.</li>
+			<li>Press the <b>+</b> add button. An unscanned playlist appears marked <b>NOT SCANNED</b>.</li>
+			<li>Press that playlist's refresh button. Keep {APP_NAME} open while it captures and verifies the track list.</li>
 			<li>When the scan finishes, review its captured count and any warning. Large song lists appear 200 at a time; use <b>Load More Songs</b> to browse farther.</li>
 		</ol>
 		<div class="note"><b>Regular YouTube playlists are allowed with a warning.</b> YouTube Music is recommended because ordinary videos often do not provide dependable song, artist, album, or artwork metadata. Carefully review imported results.</div>
@@ -2127,101 +2039,93 @@ class LibraryModeDialog(QDialog):
 		<ol>
 			<li>Click the playlist you want to work with. Only the selected playlist is downloaded.</li>
 			<li>Use each song's checkbox to include or exclude it.</li>
-			<li>Press <b>Download</b> or <b>Download Missing</b>. Review the settings, choose the output folder and format, then press <b>Start Download</b>.</li>
+			<li>Press <b>Download</b> or <b>Download All</b>. Review the settings, choose the output folder and format, then press <b>Start Download</b>.</li>
 			<li>The Download Activity panel shows the target playlist, current track, progress, skipped matches, and failures.</li>
 		</ol>
 		<h2>3. Correct a song or adjust its volume</h2>
 		<ol>
 			<li>Press the gear beside a song.</li>
-			<li>On <b>YouTube Match</b>, single-click a result. The yellow New Selection box confirms the pending choice. Double-click a result to preview it in your browser.</li>
+			<li>On <b>YouTube Match</b>, single-click a result. The New Selection box confirms the pending choice. Double-click a result to preview it in your browser.</li>
 			<li>On <b>Sound Level</b>, adjust that song from -12 dB to +12 dB.</li>
 			<li>Press <b>Save</b> to mark the changed song for redownload. Cancel leaves its saved settings unchanged.</li>
 		</ol>
 		<h2>4. Keep the library current</h2>
 		<ul>
-			<li>Press a playlist's green refresh button after changing it on the source service.</li>
-			<li><b>Download Missing</b> fetches newly added or replacement tracks without downloading existing files again.</li>
-			<li>The red trash button permanently removes the playlist metadata and its downloaded output folder after confirmation.</li>
+			<li>Press a playlist's refresh button after changing it on the source service.</li>
+			<li><b>Download All</b> fetches missing or replacement tracks without downloading existing files again.</li>
+			<li>The trash button permanently removes the playlist metadata and its downloaded output folder after confirmation.</li>
 		</ul>
-		<h2>Switch to the original interface</h2>
-		<p>Press <b>Legacy Mode</b> in the top bar to return to the original non-library CSVMusic interface. Both interfaces use the same downloader, matching engine, FFmpeg processing, equalizer values, and saved tool settings.</p>
+		<h2>Switch to Legacy Mode</h2>
+		<p>Press <b>Legacy Mode</b> in the top bar to switch to the single-playlist table interface. Both modes use the same downloader, matching engine, FFmpeg processing, equalizer values, and saved tool settings.</p>
 		<h2>Import a CSV with TuneMyMusic</h2>
-		<p>CSV playlists work directly in Library Mode and use the same download, settings, and song-correction tools:</p>
+		<p>CSV playlists work directly in {APP_NAME} and use the same download, settings, and song-correction tools:</p>
 		<ol>
 			<li>Open <a href="https://www.tunemymusic.com/transfer">TuneMyMusic</a> and choose your music service as the source.</li>
 			<li>Connect the source account if requested, then select the playlist or library items you need.</li>
 			<li>Choose <b>Export to file</b> as the destination and select CSV.</li>
 			<li>Download the completed CSV. Review the title and artist columns for mismatches.</li>
-			<li>Return to Library Mode, press <b>Add CSV...</b>, and choose the exported file. It appears immediately as a populated library playlist.</li>
-			<li>Use the CSV playlist's green refresh button later to reread changes from the same file.</li>
+			<li>Return to {APP_NAME}, press <b>Add CSV...</b>, and choose the exported file. It appears immediately as a populated library playlist.</li>
+			<li>Use the CSV playlist's refresh button later to reread changes from the same file.</li>
 		</ol>
 		<p>For a pasted text list, TuneMyMusic also offers an official <a href="https://www.tunemymusic.com/transfer/freetext-to-file">Free text to CSV exporter</a>.</p>
 		"""
-		LibraryGuideDialog("Library Mode Tutorial", "LIBRARY MODE TUTORIAL", html, self).exec()
+		LibraryGuideDialog(f"{APP_NAME} Tutorial", "MONOMUSIC TUTORIAL", html, self).exec()
 
 	def _open_info(self) -> None:
+		body_font = load_body_font()
 		html = f"""
 		<style>
-			body {{ font-family: 'Comic Sans MS'; font-size: 11pt; color: #101010; }}
-			h2 {{ color: #000080; margin-top: 18px; }}
-			li {{ margin-bottom: 7px; }}
-			.note {{ background: #ffffcc; border: 1px solid #808000; padding: 8px; }}
-			.disclaimer-warning {{ background: #ffff99; border: 2px outset #ffffff; padding: 12px; margin-top: 12px; }}
-			.disclaimer-throttle {{ background: #ffe0b2; border: 2px outset #ffffff; padding: 12px; margin-top: 12px; }}
-			.disclaimer-info {{ background: #cce8ff; border: 2px outset #ffffff; padding: 12px; margin-top: 12px; }}
+			body {{ font-family: '{body_font}'; font-size: 11pt; color: #f4f4f1; background: #111110; }}
+			h2 {{ color: #ffffff; margin-top: 18px; border-bottom: 1px solid #2a2a28; padding-bottom: 4px; }}
+			li {{ margin-bottom: 7px; color: #d6d6d0; }}
+			p {{ color: #d6d6d0; }}
+			a {{ color: #ffffff; }}
+			code {{ background: #1c1c1a; color: #f4f4f1; padding: 2px 5px; border-radius: 4px; }}
+			.note, .disclaimer-warning, .disclaimer-throttle, .disclaimer-info {{
+				background: #181817; border: 1px solid #353532; border-radius: 8px; padding: 12px; margin-top: 12px; color: #d6d6d0;
+			}}
 		</style>
-		<h2>CSVMusic Library Mode v{APP_VERSION}</h2>
-		<p>Library Mode keeps a reusable local catalog of playlists, tracks, artwork URLs, download choices, per-song volume adjustments, and download results.</p>
+		<h2>{APP_NAME} v{APP_VERSION}</h2>
+		<p>{APP_NAME} ({DARK_SIDE_GREETING}) keeps a reusable local catalog of playlists, tracks, artwork URLs, download choices, per-song volume adjustments, and download results — styled as the dark monochrome counterpart to Songvista.</p>
 		<h2>Supported playlist sources</h2>
 		<ul>
 			<li>Public Spotify playlists, captured from Spotify's public web page without a Spotify developer application.</li>
 			<li>YouTube Music playlists from music.youtube.com.</li>
 			<li>Regular YouTube playlists after acknowledging that their song metadata may be inaccurate.</li>
-			<li>Apple Music playlists that expose public metadata.</li>
-			<li>TuneMyMusic, Exportify, and compatible CSVMusic CSV playlist files.</li>
+			<li>Apple Music, Deezer, and Amazon Music playlists that expose public metadata.</li>
+			<li>TuneMyMusic, Exportify, and compatible CSV playlist files.</li>
 		</ul>
 		<div class="note">Regular YouTube playlists can be added after a warning, but ordinary video titles and channels cannot consistently identify the correct artist, song, album, or artwork. YouTube Music remains the more reliable option.</div>
 		<h2>How matching and downloads work</h2>
-		<p>Playlist services supply metadata and artwork. CSVMusic searches YouTube Music for audio matches, downloads through yt-dlp, processes and tags audio with FFmpeg, and stores each playlist in its own output folder.</p>
+		<p>Playlist services supply metadata and artwork. {APP_NAME} searches YouTube Music for audio matches, downloads through yt-dlp, processes and tags audio with FFmpeg, and stores each playlist in its own output folder.</p>
 		<p>Automatic matching can be wrong. Use a song's gear button to preview alternatives and save the correct version before downloading again.</p>
-		<p><b>Library Mode and Legacy Mode are two interfaces over the same core mechanics.</b> Downloader, matching, tagging, FFmpeg processing, tool paths, and equalizer settings remain shared so backend fixes apply to both modes.</p>
 		<h2>Local data and privacy</h2>
 		<ul>
 			<li>The library database is stored locally at <code>{self.library_path}</code>.</li>
 			<li>Spotify scraping uses a temporary unsigned browser profile and does not require Spotify credentials.</li>
 			<li>Optional YouTube cookies and tool overrides are controlled in Advanced Settings.</li>
-			<li>Deleting a playlist permanently removes its library metadata and its downloaded playlist folder. CSVMusic refuses deletion if another playlist shares that folder name.</li>
+			<li>Deleting a playlist permanently removes its library metadata and its downloaded playlist folder. {APP_NAME} refuses deletion if another playlist shares that folder name.</li>
 		</ul>
-		<h2>Important limitations</h2>
-		<ul>
-			<li>Public websites can change their layout, rate-limit requests, or expose an incomplete list.</li>
-			<li>Always review incomplete-scan warnings and captured totals before downloading.</li>
-			<li>Only download media you are authorized to save and follow the source service's terms and applicable law.</li>
-		</ul>
-		<h2>Safety &amp; Support</h2>
+		<h2>Credits &amp; Attribution</h2>
+		<div class="disclaimer-info">
+			{APP_NAME} is built on <a href="{CREATOR_REPO_URL}"><b>CSVMusic</b></a>, originally created by <b>{CREATOR_NAME}</b>.<br><br>
+			<a href="{CREATOR_REPO_URL}"><b>Original CSVMusic Repository</b></a> &nbsp;|&nbsp;
+			<a href="{CREATOR_ISSUES_URL}"><b>Upstream Issues</b></a> &nbsp;|&nbsp;
+			<a href="https://buymeacoffee.com/agalli"><b>Support original creator (BuyMeACoffee)</b></a>
+		</div>
+		<h2>Safety &amp; Diagnostics</h2>
 		<div class="disclaimer-warning">
-			<h2>1. Try to avoid enormous playlists</h2>
-			Large playlists are supported, but they naturally require many more page loads, searches, downloads, and metadata operations. This means they can take a long time and are more likely to encounter incomplete public metadata, temporary service limits, or an interrupted scan.
+			<b>1. Avoid enormous playlists</b><br><br>
+			Large playlists are supported, but they require many more page loads, searches, downloads, and metadata operations. They take longer and are more likely to encounter incomplete public metadata, temporary service limits, or an interrupted scan.
 		</div>
 		<div class="disclaimer-throttle">
-			<h2>2. YouTube requests and throttling</h2>
-			YouTube sometimes slows or temporarily rejects repeated requests with HTTP 403 errors, rate limits, sign-in checks, or extraction failures. These are usually service protections rather than a broken playlist. CSVMusic adds pauses and throttling to reduce the chance, and waiting before retrying often helps.<br><br>
+			<b>2. YouTube requests and throttling</b><br><br>
+			YouTube sometimes slows or temporarily rejects repeated requests with HTTP 403 errors, rate limits, sign-in checks, or extraction failures. {APP_NAME} adds pauses and throttling to reduce the chance, and waiting before retrying often helps.<br><br>
 			<a href="https://github.com/yt-dlp/yt-dlp"><b>yt-dlp project</b></a> &nbsp;|&nbsp;
 			<a href="https://github.com/yt-dlp/yt-dlp/wiki/FAQ"><b>yt-dlp FAQ</b></a>
 		</div>
-		<div class="disclaimer-info">
-			<h2>3. Review automatic results</h2>
-			Song matching and scraped metadata are not guaranteed to be correct. Review yellow low-confidence entries and use Song Settings to choose alternatives. Only download media you are authorized to access and use.
-		</div>
-		<div class="disclaimer-info">
-			<h2>4. Need help?</h2>
-			Open the Download Log and include the relevant error. Remove personal paths, cookies, tokens, or account details before sharing logs.<br><br>
-			<a href="https://github.com/angall1/CSVMusic/issues"><b>Post a GitHub issue</b></a> &nbsp;|&nbsp;
-			<a href="https://www.reddit.com/user/agalli/"><b>Message agalli on Reddit</b></a><br><br>
-			<a href="https://buymeacoffee.com/agalli"><b>Enjoying CSVMusic? Buy me a coffee</b></a>
-		</div>
 		"""
-		LibraryGuideDialog("About Library Mode", "LIBRARY MODE INFO", html, self).exec()
+		LibraryGuideDialog(f"About {APP_NAME}", "ABOUT MONOMUSIC", html, self).exec()
 
 	def _open_settings(self, _checked: bool = False, *, download_confirmation: bool = False) -> bool:
 		accepted = bool(LibrarySettingsDialog(self.library, self, download_confirmation=download_confirmation).exec())
@@ -2254,7 +2158,7 @@ class LibraryModeDialog(QDialog):
 		self.path_label.setText(str(self.library_path))
 
 	def _open_library(self) -> None:
-		path, _ = QFileDialog.getOpenFileName(self, "Open CSVMusic Library", str(self.library_path.parent), "CSVMusic Library (*.json)")
+		path, _ = QFileDialog.getOpenFileName(self, f"Open {APP_NAME} Library", str(self.library_path.parent), f"{APP_NAME} Library (*.json)")
 		if not path:
 			return
 		try:
@@ -2268,7 +2172,7 @@ class LibraryModeDialog(QDialog):
 		self._refresh()
 
 	def _save_as(self) -> None:
-		path, _ = QFileDialog.getSaveFileName(self, "Save CSVMusic Library", str(self.library_path), "CSVMusic Library (*.json)")
+		path, _ = QFileDialog.getSaveFileName(self, f"Save {APP_NAME} Library", str(self.library_path), f"{APP_NAME} Library (*.json)")
 		if path:
 			self.library_path = pathlib.Path(path).with_suffix(".json")
 			self._save()
@@ -2306,7 +2210,7 @@ class LibraryModeDialog(QDialog):
 			warning.setText("Regular YouTube playlists may import inaccurate song information.")
 			warning.setInformativeText(
 				"Unlike YouTube Music, ordinary videos often have inconsistent titles, uploader names, albums, and artwork. "
-				"CSVMusic will try to interpret them, but some songs may need manual title edits or replacement selections."
+				f"{APP_NAME} will try to interpret them, but some songs may need manual title edits or replacement selections."
 			)
 			add_anyway = warning.addButton("Add Anyway", QMessageBox.AcceptRole)
 			warning.addButton(QMessageBox.Cancel)
@@ -2326,7 +2230,7 @@ class LibraryModeDialog(QDialog):
 		elif not added and len(self.library.get("playlists", [])) == before:
 			self.status.setText("That playlist is already in this library.")
 		else:
-			self.status.setText("Playlist added. Press its green refresh button to scan tracks and cover art.")
+			self.status.setText("Playlist added. Press its refresh button to scan tracks and cover art.")
 
 	def _selected_ids(self) -> set[str]:
 		return {str(item.data(0, Qt.UserRole)) for item in self.playlist_tree.selectedItems()}
@@ -2381,7 +2285,7 @@ class LibraryModeDialog(QDialog):
 			self._stop_download_hint()
 			return
 		self.download_button.setStyleSheet(
-			self.download_hint_style.replace("#008000", "#ffff80").replace("color: white", "color: black")
+			"QPushButton { background: #1e1e1c; color: #f4f4f1; border: 1px solid #f4f4f1; font-weight: bold; padding: 6px 14px; }"
 			if self.download_hint_ticks % 2 == 0 else self.download_hint_style
 		)
 		self.download_hint_ticks -= 1
@@ -2797,60 +2701,76 @@ class LibraryModeDialog(QDialog):
 			incomplete_scan = bool(playlist.get("scan_warning")) or bool(total and track_count < total)
 			item.setSizeHint(0, QSize(0, 78 if unscanned or incomplete_scan or redownload_count else 68))
 			if unscanned:
-				row_color = QColor("#e08080")
+				row_bg = "#1e1e1c"
+				row_border = "#6b6b66"
+				left_accent = "border-left: 3px solid #f4f4f1;"
 			elif incomplete_scan:
-				row_color = QColor("#f0cf82")
+				row_bg = "#1c1c1a"
+				row_border = "#565650"
+				left_accent = "border-left: 3px solid #d4d4ce;"
 			elif error_count:
-				row_color = QColor("#dda0a0")
+				row_bg = "#1d1d1b"
+				row_border = "#6b6b66"
+				left_accent = "border-left: 3px solid #ffffff;"
 			elif redownload_count:
-				row_color = QColor("#fff0a8")
+				row_bg = "#1b1b19"
+				row_border = "#4a4a45"
+				left_accent = "border-left: 3px solid #b8b8b2;"
 			elif missing_count:
-				row_color = QColor("#e7bcbc")
+				row_bg = "#151514"
+				row_border = "#3a3a37"
+				left_accent = "border-left: 3px solid #787872;"
 			else:
-				row_color = QColor("#c8ddc8")
+				row_bg = "#181817"
+				row_border = "#2a2a28"
+				left_accent = ""
 			self.playlist_tree.addTopLevelItem(item)
 			card = ClickableFrame()
 			card.setObjectName("playlistCard")
-			card.setFont(QFont("Comic Sans MS", 9))
+			card.setFont(QFont(load_body_font(), 9))
 			card.setStyleSheet(
-				f"#playlistCard {{ background: {row_color.name()}; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff; "
-				"border-right: 2px solid #404040; border-bottom: 2px solid #404040; }"
+				f"#playlistCard {{ background: {row_bg}; border: 1px solid {row_border}; {left_accent} border-radius: 8px; }}"
 			)
 			card.clicked.connect(lambda target=item: self.playlist_tree.setCurrentItem(target))
 			card_layout = QHBoxLayout(card)
-			card_layout.setContentsMargins(6, 4, 6, 4)
-			card_layout.setSpacing(7)
+			card_layout.setContentsMargins(8, 5, 8, 5)
+			card_layout.setSpacing(8)
 			art = QLabel()
 			art.setFixedSize(52, 52)
 			art.setAlignment(Qt.AlignCenter)
 			art.setPixmap(_source_placeholder_icon(str(playlist.get("platform") or "spotify")).pixmap(52, 52))
-			art.setStyleSheet("background: #606060; border: 1px inset #404040;")
+			art.setStyleSheet("background: #1c1c1a; border: 1px solid #353532; border-radius: 6px;")
 			card_layout.addWidget(art)
 			name_label = EditablePlaylistTitle(str(name))
 			name_label.setWordWrap(False)
 			name_label.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
-			name_label.setFont(QFont("Comic Sans MS", 10, QFont.Bold))
+			name_label.setFont(QFont(load_body_font(), 10, QFont.Bold))
+			name_label.setStyleSheet("color: #f4f4f1;")
 			name_label.setFixedHeight(name_label.fontMetrics().lineSpacing() * 3)
 			name_label.double_clicked.connect(lambda playlist_id=key: self._rename_playlist(str(playlist_id)))
 			card_layout.addWidget(name_label, 1)
 			status_layout = QVBoxLayout()
-			status_layout.setSpacing(0)
+			status_layout.setSpacing(2)
 			status_layout.setAlignment(Qt.AlignVCenter)
-			tracks_label = QLabel("NOT SCANNED\nClick green ↻" if unscanned else f"{track_count}/{total} tracks")
+			tracks_label = QLabel("NOT SCANNED\nClick ↻" if unscanned else f"{track_count}/{total} tracks")
 			if unscanned:
-				tracks_label.setStyleSheet("color: #700000; font-weight: bold; background: #ffd0a0; border: 1px solid #904000; padding: 3px;")
+				tracks_label.setStyleSheet("color: #0d0d0c; font-weight: bold; background: #f4f4f1; border-radius: 4px; padding: 3px 5px;")
+			else:
+				tracks_label.setStyleSheet("color: #c8c8c2;")
 			status_labels = [tracks_label]
 			scan_label = QLabel("INCOMPLETE SCAN") if incomplete_scan else None
 			missing_label = QLabel(f"{missing_count} missing") if missing_count else None
 			redownload_label = QLabel(f"{redownload_count} queued") if redownload_count else None
 			error_label = QPushButton(f"{error_count} errors") if error_count else None
 			if scan_label:
-				scan_label.setStyleSheet("color: #704000; font-weight: bold;")
+				scan_label.setStyleSheet("color: #f4f4f1; font-weight: bold;")
 				scan_label.setToolTip(str(playlist.get("scan_warning") or "The captured track count is below Spotify's reported total."))
 				status_labels.append(scan_label)
 			if missing_label:
+				missing_label.setStyleSheet("color: #969690;")
 				status_labels.append(missing_label)
 			if redownload_label:
+				redownload_label.setStyleSheet("color: #c8c8c2;")
 				status_labels.append(redownload_label)
 			if error_label:
 				status_labels.append(error_label)
@@ -2868,7 +2788,7 @@ class LibraryModeDialog(QDialog):
 			playlist_status.setAlignment(Qt.AlignCenter)
 			playlist_status.setPixmap(_song_status_icon("warning" if unscanned or incomplete_scan or error_count or missing_count or redownload_count else "downloaded").pixmap(24, 24))
 			playlist_status.setToolTip(
-				"This playlist has not been scanned. Press the green refresh button." if unscanned
+				"This playlist has not been scanned. Press the refresh button." if unscanned
 				else str(playlist.get("scan_warning") or "The playlist scan was incomplete. Rescan it.") if incomplete_scan
 				else "One or more songs have download errors" if error_count
 				else f"{missing_count} song(s) have no downloaded file" if missing_count
@@ -2879,19 +2799,19 @@ class LibraryModeDialog(QDialog):
 				card_layout.addWidget(playlist_status)
 			refresh_button = QToolButton()
 			refresh_button.setIcon(_playlist_action_icon("refresh"))
-			refresh_button.setIconSize(QSize(28, 28))
+			refresh_button.setIconSize(QSize(22, 22))
 			refresh_button.setToolTip("Scan this playlist now" if unscanned else "Rescan this playlist")
 			refresh_button.setAccessibleName("Rescan playlist")
-			refresh_button.setFixedSize(42, 42)
-			refresh_button.setStyleSheet("QToolButton { color: white; background: #008000; }")
+			refresh_button.setFixedSize(38, 38)
+			refresh_button.setStyleSheet("QToolButton { color: #f4f4f1; background: #242422; border: 1px solid #4a4a45; border-radius: 7px; } QToolButton:hover { background: #32322f; border-color: #f4f4f1; }")
 			refresh_button.clicked.connect(lambda _checked=False, playlist_id=key: self._rescan_playlist(str(playlist_id)))
 			delete_button = QToolButton()
 			delete_button.setIcon(_playlist_action_icon("delete"))
-			delete_button.setIconSize(QSize(28, 28))
+			delete_button.setIconSize(QSize(22, 22))
 			delete_button.setToolTip("Remove this playlist")
 			delete_button.setAccessibleName("Delete playlist")
-			delete_button.setFixedSize(42, 42)
-			delete_button.setStyleSheet("QToolButton { color: white; background: #c00000; }")
+			delete_button.setFixedSize(38, 38)
+			delete_button.setStyleSheet("QToolButton { color: #f4f4f1; background: #1c1c1a; border: 1px solid #353532; border-radius: 7px; } QToolButton:hover { background: #2c2c29; border-color: #8c8c85; }")
 			delete_button.clicked.connect(lambda _checked=False, playlist_id=key: self._remove_playlist(str(playlist_id)))
 			card_layout.addSpacing(12)
 			card_layout.addWidget(refresh_button)
@@ -2993,41 +2913,54 @@ class LibraryModeDialog(QDialog):
 				item.setSizeHint(0, QSize(0, 88))
 				item.setData(0, Qt.UserRole + 1, str(track.get("cover_url") or ""))
 				self.track_tree.addTopLevelItem(item)
+				body_font = load_body_font()
+				mono_font = load_mono_font()
 				card = QFrame()
-				card.setFont(QFont("Comic Sans MS", 9))
+				card.setFont(QFont(body_font, 9))
 				card.setObjectName("songCard")
 				runtime_state = self.download_track_states.get(target_key)
 				if runtime_state in ("Matching", "Downloading", "Tagging"):
 					state = runtime_state
 				if runtime_state in ("Matching", "Downloading", "Tagging"):
-					shade = "#fff0a8"
+					shade = "#242422"
+					border = "#f4f4f1"
+					left_accent = "border-left: 3px solid #ffffff;"
 				elif needs_review or (quality and quality["low"]):
-					shade = "#fff0a8"
+					shade = "#1e1e1c"
+					border = "#5a5a54"
+					left_accent = "border-left: 3px solid #d4d4ce;"
 				elif state == "Error":
-					shade = "#dda0a0"
+					shade = "#1d1d1b"
+					border = "#6b6b66"
+					left_accent = "border-left: 3px solid #ffffff;"
 				elif track.get("force_redownload"):
-					shade = "#fff0a8"
+					shade = "#1b1b19"
+					border = "#4a4a45"
+					left_accent = "border-left: 3px solid #b8b8b2;"
 				elif not file_exists:
-					shade = "#e7bcbc"
+					shade = "#141413"
+					border = "#353532"
+					left_accent = "border-left: 3px solid #6b6b66;"
 				else:
-					shade = "#c8ddc8" if display_index % 2 == 0 else "#b8ceb8"
+					shade = "#181817" if display_index % 2 == 0 else "#1b1b1a"
+					border = "#2a2a28"
+					left_accent = ""
 				card.setStyleSheet(
-					f"#songCard {{ background: {shade}; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff; "
-					"border-right: 2px solid #404040; border-bottom: 2px solid #404040; }"
+					f"#songCard {{ background: {shade}; border: 1px solid {border}; {left_accent} border-radius: 8px; }}"
 				)
 				card_layout = QHBoxLayout(card)
-				card_layout.setContentsMargins(8, 6, 8, 6)
-				card_layout.setSpacing(9)
+				card_layout.setContentsMargins(10, 6, 10, 6)
+				card_layout.setSpacing(10)
 				position = QLabel(str(track.get("track_no") or (index + 1)))
-				position.setFont(QFont("Comic Sans MS", 10, QFont.Bold))
+				position.setFont(QFont(mono_font, 9, QFont.Bold))
 				position.setAlignment(Qt.AlignCenter)
 				position.setFixedWidth(30)
-				position.setStyleSheet("color: #303030;")
+				position.setStyleSheet("color: #969690;")
 				card_layout.addWidget(position)
 				art = QLabel("♪")
 				art.setAlignment(Qt.AlignCenter)
 				art.setFixedSize(58, 58)
-				art.setStyleSheet("background: #3f3f3f; color: white; border: 1px inset #777; font-size: 20px;")
+				art.setStyleSheet("background: #111110; color: #f4f4f1; border: 1px solid #2e2e2b; border-radius: 6px; font-size: 20px;")
 				art.setScaledContents(False)
 				card_layout.addWidget(art)
 				text_column = QVBoxLayout()
@@ -3036,25 +2969,25 @@ class LibraryModeDialog(QDialog):
 				album = str(track.get("album") or "").strip()
 				title_text = html.escape(str(track.get("title") or ""))
 				artist_text = html.escape(str(track.get("artists") or ""))
-				primary = EditableTrackText(f"<b>{title_text}</b> - {artist_text}")
+				primary = EditableTrackText(f"<b style='color:#f4f4f1;'>{title_text}</b> <span style='color:#969690;'>— {artist_text}</span>")
 				primary.setTextFormat(Qt.RichText)
-				primary.setFont(QFont("Comic Sans MS", 10))
+				primary.setFont(QFont(body_font, 10))
 				primary.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 				primary.setTextInteractionFlags(Qt.TextSelectableByMouse)
 				primary.setToolTip("Double-click to edit the song title and album")
 				primary.double_clicked.connect(lambda playlist_key=str(playlist_id), track_index=index: self._edit_track_metadata(playlist_key, track_index))
 				album_label = EditableTrackText(album or "No album listed")
-				album_label.setFont(QFont("Comic Sans MS", 9))
-				album_label.setStyleSheet("color: #303030;")
+				album_label.setFont(QFont(body_font, 9))
+				album_label.setStyleSheet("color: #969690;")
 				album_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 				album_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
 				album_label.setToolTip("Double-click to edit the song title and album")
 				album_label.double_clicked.connect(lambda playlist_key=str(playlist_id), track_index=index: self._edit_track_metadata(playlist_key, track_index))
 				download = QLabel(youtube_info)
-				download_font = QFont("Comic Sans MS", 8)
+				download_font = QFont(mono_font, 8)
 				download_font.setBold(needs_review)
 				download.setFont(download_font)
-				download.setStyleSheet("color: #555555;")
+				download.setStyleSheet("color: #787872;")
 				download.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
 				download.setTextInteractionFlags(Qt.TextSelectableByMouse)
 				text_column.addWidget(primary)
@@ -3080,9 +3013,10 @@ class LibraryModeDialog(QDialog):
 					state_label.clicked.connect(lambda _checked=False, source=track: self._show_track_error(source))
 				else:
 					state_label = QLabel(state)
+					state_label.setFont(QFont(mono_font, 8, QFont.Bold))
 					state_label.setAlignment(Qt.AlignCenter)
-					state_label.setStyleSheet("font-weight: 600; color: #303030;")
-				state_label.setMinimumWidth(72)
+					state_label.setStyleSheet("font-weight: 600; color: #f4f4f1;" if icon_kind == "downloaded" else "font-weight: 600; color: #b8b8b2;")
+				state_label.setMinimumWidth(78)
 				status_column = QVBoxLayout()
 				status_column.setSpacing(2)
 				status_column.setAlignment(Qt.AlignVCenter)
@@ -3090,8 +3024,8 @@ class LibraryModeDialog(QDialog):
 				quality_label = QLabel(quality["label"] if quality else "Quality —")
 				quality_label.setObjectName("songQuality")
 				quality_label.setAlignment(Qt.AlignCenter)
-				quality_label.setFont(QFont("Comic Sans MS", 8))
-				quality_label.setStyleSheet("color: #704000; font-weight: bold;" if quality and quality["low"] else "color: #303030;")
+				quality_label.setFont(QFont(mono_font, 8))
+				quality_label.setStyleSheet("color: #f4f4f1; font-weight: bold;" if quality and quality["low"] else "color: #969690;")
 				quality_label.setToolTip(quality["tooltip"] if quality else "Available after the audio file is downloaded.")
 				status_column.addWidget(quality_label)
 				card_layout.addLayout(status_column)
@@ -3102,8 +3036,8 @@ class LibraryModeDialog(QDialog):
 					accept_button.setText("✓")
 					accept_button.setToolTip("Accept this low-confidence match")
 					accept_button.setAccessibleName("Accept downloaded match")
-					accept_button.setFixedSize(38, 38)
-					accept_button.setStyleSheet("QToolButton { background: #008000; color: white; font-size: 22px; font-weight: bold; }")
+					accept_button.setFixedSize(36, 36)
+					accept_button.setStyleSheet("QToolButton { background: #f4f4f1; color: #0d0d0c; border: 1px solid #f4f4f1; border-radius: 7px; font-size: 18px; font-weight: bold; }")
 					accept_button.clicked.connect(
 						lambda _checked=False, playlist_key=str(playlist_id), track_index=index: self._accept_low_confidence(playlist_key, track_index)
 					)
@@ -3112,8 +3046,8 @@ class LibraryModeDialog(QDialog):
 					reject_button.setText("✕")
 					reject_button.setToolTip("Reject this match and choose an alternative")
 					reject_button.setAccessibleName("Reject downloaded match")
-					reject_button.setFixedSize(38, 38)
-					reject_button.setStyleSheet("QToolButton { background: #c00000; color: white; font-size: 20px; font-weight: bold; }")
+					reject_button.setFixedSize(36, 36)
+					reject_button.setStyleSheet("QToolButton { background: #1e1e1c; color: #f4f4f1; border: 1px solid #4a4a45; border-radius: 7px; font-size: 16px; font-weight: bold; }")
 					reject_button.clicked.connect(lambda _checked=False, target=item: self._open_track_settings(target))
 					card_layout.addWidget(reject_button)
 				else:
@@ -3337,7 +3271,7 @@ class LibraryModeDialog(QDialog):
 			label.setText(self.download_track_states[target])
 		card = self.track_cards.get(target)
 		if card:
-			card.setStyleSheet("#songCard { background: #fff0a8; border: 2px outset #ffffff; }")
+			card.setStyleSheet("#songCard { background: #242422; border: 1px solid #f4f4f1; border-left: 3px solid #ffffff; border-radius: 8px; }")
 		self.download_activity.setText(status)
 
 	def _single_download_finished(self, target: tuple[str, int], payload: dict) -> None:
@@ -3583,7 +3517,7 @@ class LibraryModeDialog(QDialog):
 					self,
 					"MP3 Encoder Missing",
 					"The selected FFmpeg cannot encode MP3 because its libmp3lame encoder is missing. "
-					"Install the corrected CSVMusic package before retrying.",
+					"Install the corrected MonoMusic package before retrying.",
 				)
 				return
 		for track in tracks:
@@ -3701,8 +3635,7 @@ class LibraryModeDialog(QDialog):
 		card = self.track_cards.get(target) if target else None
 		if card and compact in ("Matching", "Downloading", "Tagging"):
 			card.setStyleSheet(
-				"#songCard { background: #fff0a8; border-top: 2px solid #ffffff; border-left: 2px solid #ffffff; "
-				"border-right: 2px solid #806000; border-bottom: 2px solid #806000; }"
+				"#songCard { background: #242422; border: 1px solid #f4f4f1; border-left: 3px solid #ffffff; border-radius: 8px; }"
 			)
 
 	@staticmethod
@@ -3800,7 +3733,7 @@ class LibraryModeDialog(QDialog):
 					self,
 					"MP3 Encoder Missing",
 					"The selected FFmpeg cannot encode MP3 because its libmp3lame encoder is missing. "
-					"Install the corrected CSVMusic package before retrying.",
+					"Install the corrected MonoMusic package before retrying.",
 				)
 				return
 		for track in tracks:

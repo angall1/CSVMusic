@@ -218,9 +218,9 @@ def ipod_sync_available() -> tuple[bool, str]:
 		if sys.platform.startswith("win"):
 			return False, (
 				"The classic-iPod sync helper is missing. The official Windows package includes this helper for WSL; "
-				"reinstall CSVMusic or rebuild the helper when running from source."
+				"reinstall MonoMusic or rebuild the helper when running from source."
 			)
-		return False, f"This installation does not include the {_ipod_platform_bundle()} classic-iPod helper. Reinstall CSVMusic."
+		return False, f"This installation does not include the {_ipod_platform_bundle()} classic-iPod helper. Reinstall MonoMusic."
 	return True, ""
 
 

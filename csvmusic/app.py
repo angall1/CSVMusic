@@ -57,14 +57,9 @@ except Exception:
 	pass
 
 from PySide6.QtWidgets import QApplication, QSplashScreen
-from PySide6.QtGui import QPixmap, QIcon
-from PySide6.QtCore import Qt, QTimer
-from csvmusic.core.paths import (
-	ffmpeg_path,
-	splash_image_path,
-	app_icon_path,
-	resource_base,
-)
+from PySide6.QtGui import QIcon
+from PySide6.QtCore import QTimer
+from csvmusic.core.paths import ffmpeg_path
 from csvmusic.core.log import log
 from csvmusic.core.subprocess_env import subprocess_kwargs
 from csvmusic.version import APP_VERSION
@@ -72,7 +67,8 @@ from csvmusic.version import APP_VERSION
 # constructed. Importing it afterward can deadlock Qt initialization on
 # Windows, leaving only the bootstrap window visible.
 from csvmusic.ui.library_mode import LibraryModeDialog
-from csvmusic.ui.theme import apply_retro_theme
+from csvmusic.ui.splash import MonoMusicSplashScreen
+from csvmusic.ui.theme import APP_NAME, DARK_SIDE_GREETING, apply_monochrome_theme, monomusic_icon
 
 _WINDOWS = sys.platform.startswith("win")
 
@@ -93,35 +89,10 @@ def probe_ffmpeg() -> None:
 		pass
 
 def show_qt_splash(app: QApplication) -> QSplashScreen | None:
-	img_candidates: list[pathlib.Path] = []
-	primary = splash_image_path()
-	if primary:
-		img_candidates.append(primary)
-	base = resource_base()
-	for fallback_name in ("splash.png",):
-		candidate = base / fallback_name
-		if candidate not in img_candidates and candidate.exists():
-			img_candidates.append(candidate)
-	if not img_candidates:
-		log("Splash image missing; skipping Qt splash.")
-		return None
-	pixmap = QPixmap()
-	loaded_path = None
-	for path in img_candidates:
-		if pixmap.load(str(path)):
-			loaded_path = path
-			break
-	if loaded_path is None:
-		log("Splash image failed to load from candidates; skipping Qt splash.")
-		return None
-	log(f"Splash image loaded from {loaded_path}")
-	max_width = 720
-	max_height = 360
-	if pixmap.width() > max_width or pixmap.height() > max_height:
-		pixmap = pixmap.scaled(max_width, max_height, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-	splash = QSplashScreen(pixmap, Qt.WindowStaysOnTopHint | Qt.FramelessWindowHint)
+	splash = MonoMusicSplashScreen()
 	splash.show()
 	app.processEvents()
+	log(f"Splash shown: {DARK_SIDE_GREETING}")
 	# A slow or failed main-window initialization must never leave an
 	# always-on-top splash stranded over the desktop.
 	QTimer.singleShot(8000, splash.close)
@@ -129,39 +100,33 @@ def show_qt_splash(app: QApplication) -> QSplashScreen | None:
 
 def main() -> int:
 	app = QApplication(sys.argv)
+	app.setApplicationName(APP_NAME)
 	if "--smoke-test" in sys.argv:
 		# Exercise the packaged Qt plugins and WebEngine without loading the
 		# user's library, showing disclaimers, or starting network requests.
 		from PySide6.QtWebEngineCore import QWebEnginePage
 		from PySide6.QtWidgets import QLabel
-		apply_retro_theme(app)
-		label = QLabel("CSVMusic startup check")
+		apply_monochrome_theme(app)
+		label = QLabel("MonoMusic startup check")
 		label.show()
 		page = QWebEnginePage()
 		page.loadFinished.connect(lambda ok: app.exit(0 if ok else 1))
 		QTimer.singleShot(15000, lambda: app.exit(2))
-		page.setHtml("<html><body>CSVMusic startup check</body></html>")
+		page.setHtml("<html><body>MonoMusic startup check</body></html>")
 		return app.exec()
-	apply_retro_theme(app)
+	apply_monochrome_theme(app)
 	if _WINDOWS:
 		try:
 			import ctypes
-			ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("CSVMusic.CSVMusic")
+			ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MonoMusic.MonoMusic")
 		except Exception:
 			pass
-	icon_path = app_icon_path()
-	if icon_path:
-		app.setWindowIcon(QIcon(str(icon_path)))
-		log(f"Application icon set from {icon_path}")
-	else:
-		log("Application icon missing; using default.")
-	# Library Mode is lightweight enough to open directly. Do not place an
-	# always-on-top splash or synchronous FFmpeg process in front of it; tool
-	# availability is checked by the existing download preflight when needed.
+	app.setWindowIcon(monomusic_icon(128))
+	splash = None if "--no-splash" in sys.argv else show_qt_splash(app)
 
 	# Library Mode is the primary application. The legacy window remains
 	# available from Library Mode's header and shares the same core modules.
-	w = LibraryModeDialog()
+	w = LibraryModeDialog(defer_startup_disclaimer=splash is not None)
 	legacy_windows = []
 
 	def _open_legacy_mode() -> None:
@@ -173,12 +138,21 @@ def main() -> int:
 		legacy_windows.append(window)
 
 	w.legacy_mode_requested.connect(_open_legacy_mode)
-	if icon_path:
-		w.setWindowIcon(QIcon(str(icon_path)))
+	w.setWindowIcon(monomusic_icon(128))
+	w.setWindowTitle(f"{APP_NAME} — v{APP_VERSION}")
+
+	def _reveal_main_window() -> None:
+		w.show()
+		w.raise_()
+		w.activateWindow()
+		if splash is not None:
+			splash.finish(w)
+		w.run_startup_prompts()
+
+	if splash is not None:
+		QTimer.singleShot(1400, _reveal_main_window)
 	else:
-		log("Library window icon fallback in use.")
-	w.setWindowTitle(f"CSVMusic Library Mode — v{APP_VERSION}")
-	w.show()
+		_reveal_main_window()
 	return app.exec()
 
 if __name__ == "__main__":

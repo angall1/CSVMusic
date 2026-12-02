@@ -206,7 +206,7 @@ def _summarize_tool_output(stderr: str, stdout: str, *, using_cookies: bool = Fa
 	if "no supported javascript runtime could be found" in lower_full:
 		return "yt-dlp could not solve the YouTube player challenge. Install Deno 2.3+ or Node 22+, then update yt-dlp with the default extras."
 	if any(marker in lower_full for marker in ("signature solving failed", "n challenge solving failed", "nsig extraction failed", "addon disposecallback", "addondisposecallback")):
-		return "YouTube player challenge failed. Update CSVMusic/yt-dlp and its yt-dlp-ejs dependency, and check the JavaScript runtime. This can hide audio formats; changing MP3 quality will not fix it."
+		return "YouTube player challenge failed. Update MonoMusic/yt-dlp and its yt-dlp-ejs dependency, and check the JavaScript runtime. This can hide audio formats; changing MP3 quality will not fix it."
 	if "requested format is not available" in lower_full:
 		return "Requested audio format is not available for this result."
 	if "private video" in lower_full or "members-only" in lower_full or "members only" in lower_full:
@@ -244,7 +244,7 @@ def youtube_risk_acknowledgement(profile: YouTubeMitigationProfile) -> str | Non
 	message += (
 		"\n\nDownloading this batch requires repeated YouTube API, search, and media requests. "
 		"YouTube may rate-limit the connection, require bot verification, temporarily block requests, "
-		"or restrict the account/IP being used. CSVMusic cannot guarantee that throttling will prevent a block."
+		"or restrict the account/IP being used. MonoMusic cannot guarantee that throttling will prevent a block."
 		"\n\nAutomatic randomized delays and reduced request/download rates will be enabled. "
 		"Large playlists can take a long time and should not be restarted repeatedly."
 		"\n\nDo you understand these risks and want to continue?"

@@ -26,13 +26,9 @@ def test_release_versions_are_consistent() -> None:
 	readme = (ROOT / "README.md").read_text(encoding="utf-8")
 
 	assert project["version"] == APP_VERSION
-	# The README points at the latest published release, which may trail the
-	# package's in-development version between releases.
-	assert "# What's New In " in readme
-	tag = re.search(r"/releases/tag/v(\d+\.\d+\.\d+)", readme)
-	download_versions = set(re.findall(r"/releases/download/v(\d+\.\d+\.\d+)/", readme))
-	assert tag is not None
-	assert download_versions == {tag.group(1)}
+	assert "# What's New In Upstream CSVMusic" in readme
+	assert "MonoMusic is currently distributed as source" in readme
+	assert "not MonoMusic releases" in readme
 
 
 def test_release_workflow_fetches_packaged_deno() -> None:
@@ -62,7 +58,7 @@ def test_release_workflow_pins_tested_ytdlp() -> None:
 
 
 def test_pyinstaller_collects_deno_and_ejs() -> None:
-	spec = (ROOT / "CSVMusic.spec").read_text(encoding="utf-8")
+	spec = (ROOT / "MonoMusic.spec").read_text(encoding="utf-8")
 
 	assert "resources' / 'deno'" in spec
 	assert "collect_all('yt_dlp_ejs')" in spec
@@ -71,7 +67,7 @@ def test_pyinstaller_collects_deno_and_ejs() -> None:
 def test_cross_platform_theme_assets_are_packaged() -> None:
 	with (ROOT / "pyproject.toml").open("rb") as handle:
 		package_data = tomllib.load(handle)["tool"]["setuptools"]["package-data"]["csvmusic"]
-	spec = (ROOT / "CSVMusic.spec").read_text(encoding="utf-8")
+	spec = (ROOT / "MonoMusic.spec").read_text(encoding="utf-8")
 
 	assert "../resources/fonts/*" in package_data
 	assert "../licenses/*" in package_data

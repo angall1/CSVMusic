@@ -3,9 +3,9 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "csvmusic"
+name = "monomusic"
 version = "1.7.12"
-description = "Convert Spotify playlists to MP3/M4A via YouTube Music (packaged, no extra installs)"
+description = "MonoMusic: a monochrome desktop playlist downloader based on CSVMusic"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -18,6 +18,7 @@ dependencies = [
 ]
 
 [project.scripts]
+monomusic = "csvmusic.app:main"
 csvmusic = "csvmusic.app:main"
 
 [tool.setuptools]

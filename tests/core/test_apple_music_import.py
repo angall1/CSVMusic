@@ -91,7 +91,7 @@ def test_parse_apple_music_warns_when_partial():
 
 	source = parse_apple_music_page(page, "https://music.apple.com/us/playlist/apple-list/pl.abc")
 
-	assert "Apple Music only let CSVMusic load 1 of 2 playlist tracks from this link" in source.warning
+	assert "Apple Music only let MonoMusic load 1 of 2 playlist tracks from this link" in source.warning
 	assert "Export the playlist as a CSV file" in source.warning
 
 
