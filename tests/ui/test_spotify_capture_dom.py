@@ -83,3 +83,22 @@ def test_capture_excludes_numeric_recommendation_and_sidebar_links(qt_applicatio
 		expected_scroll = 80 + result["viewportHeight"] * 0.75
 	assert abs(result["scrollTop"] - expected_scroll) <= 1
 	assert json.loads(results[0])["outerScrollTop"] == 0
+
+@pytest.mark.parametrize("running", [True, False])
+def test_failed_baseline_opens_browser_unless_cancelled(running):
+	from types import SimpleNamespace
+	from csvmusic.ui.spotify_public_scrape import SpotifyPublicScrapeDialog
+	urls = []
+	dialog = SimpleNamespace(running=running, session_id="test", playlist_id="test",
+		status=SimpleNamespace(setText=lambda text: None), _open_public_page=lambda url: urls.append(url),
+		_finish=lambda *args: pytest.fail("Baseline failure must not abort browser fallback"))
+	url = "https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"
+	SpotifyPublicScrapeDialog._baseline_finished(dialog, False, None, "no playable tracks", url)
+	assert urls == ([url] if running else [])
+
+
+def test_cancelled_session_cannot_update_next_playlist():
+	from types import SimpleNamespace
+	from csvmusic.ui.spotify_public_scrape import SpotifyPublicScrapeDialog
+	dialog = SimpleNamespace(running=True, session_id="new-session")
+	SpotifyPublicScrapeDialog._baseline_finished(dialog, True, object(), "", "unused", "old-session")

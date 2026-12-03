@@ -110,6 +110,7 @@ _CAPTURE_SCRIPT = r"""
 		trackLinks: trackLinks.length,
 		scrollers: candidates.length,
 		title: document.title,
+		playlistName: (playlistHeading?.textContent || '').trim(),
 		playlistCover,
 		reportedTotal: totalMatch ? parseInt(totalMatch[1].replace(/,/g, ''), 10) : null,
 		signInWall: dialogText.includes('sign up') || dialogText.includes('log in'),
@@ -246,6 +247,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 		self.last_visible_positions = ()
 		self.running = False
 		self.capture_pending = False
+		self.invalid_captures = 0
 		self.next_should_scroll = True
 		self.capture_requested_scroll = False
 		self.session_id = "not-started"
@@ -311,6 +313,11 @@ class SpotifyPublicScrapeDialog(QDialog):
 		self.base_scroll_interval_ms = _SCROLL_INTERVALS_MS[0]
 		self.timer.setInterval(jittered_scroll_delay_ms(self.base_scroll_interval_ms))
 		self.timer.timeout.connect(self._capture_visible)
+		self.browser_timeout = QTimer(self)
+		self.browser_timeout.setSingleShot(True)
+		self.browser_timeout.setInterval(30000)
+		self.browser_timeout.timeout.connect(lambda: self._finish("Spotify's browser did not respond within 30 seconds. Try scanning again."))
+		self.page.renderProcessTerminated.connect(lambda *_args: self._finish("Spotify's browser process stopped unexpectedly. Try scanning again."))
 
 	def _speed_changed(self, index: int) -> None:
 		self.base_scroll_interval_ms = _SCROLL_INTERVALS_MS[index]
@@ -331,6 +338,10 @@ class SpotifyPublicScrapeDialog(QDialog):
 		self.playlist_id = source.id
 		self.finish_emitted = False
 		self.tracks.clear()
+		self.baseline_count = 0
+		self.reported_total = None
+		self.playlist_name = "Spotify Playlist"
+		self.playlist_cover_url = None
 		self.recovery_passes = 0
 		self.rewind_pending = False
 		self.last_visible_positions = ()
@@ -339,6 +350,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 		self.stalled = 0
 		self.running = True
 		self.capture_pending = False
+		self.invalid_captures = 0
 		self.next_should_scroll = True
 		self.capture_requested_scroll = False
 		self.start_button.setEnabled(False)
@@ -351,16 +363,17 @@ class SpotifyPublicScrapeDialog(QDialog):
 		)
 		self.status.setText("Phase 1: loading the public embed baseline...")
 		self.baseline_worker = SpotifyBaselineWorker(url, self)
-		self.baseline_worker.finished_baseline.connect(lambda ok, playlist, error: self._baseline_finished(ok, playlist, error, url))
+		self.baseline_worker.finished_baseline.connect(lambda ok, playlist, error, session=self.session_id: self._baseline_finished(ok, playlist, error, url, session))
 		self.baseline_worker.finished.connect(lambda worker=self.baseline_worker: self._baseline_worker_ended(worker))
 		self.baseline_worker.start()
 
-	def _baseline_finished(self, ok: bool, playlist: object, error: str, url: str) -> None:
-		if not self.running:
+	def _baseline_finished(self, ok: bool, playlist: object, error: str, url: str, session: str | None = None) -> None:
+		if not self.running or (session is not None and session != self.session_id):
 			return
 		if not ok:
 			log(f"spotify_public_scrape session={self.session_id} event=baseline_failed playlist_id={self.playlist_id} error={error}")
-			self._finish(f"Phase 1 failed: {error}")
+			self.status.setText("Public metadata could not be read. Opening Spotify's page to scan visible tracks...")
+			self._open_public_page(url)
 			return
 		for playlist_position, track in enumerate(getattr(playlist, "tracks", []), start=1):
 			track_id = str(track.get("sp_id") or "").strip()
@@ -399,9 +412,14 @@ class SpotifyPublicScrapeDialog(QDialog):
 			f"Phase 1 confirmed {self.baseline_count} public embed tracks"
 			f" of {self.reported_total or 'an unknown total'}. Phase 2: opening the normal page at 25% zoom..."
 		)
+		self._open_public_page(url)
+
+	def _open_public_page(self, url: str) -> None:
+		self.browser_timeout.start()
 		self.browser.load(QUrl(url))
 
 	def _page_loaded(self, ok: bool) -> None:
+		self.browser_timeout.stop()
 		if not self.running:
 			return
 		if not ok:
@@ -419,6 +437,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 	def _capture_visible(self) -> None:
 		if self.running and not self.capture_pending:
 			self.capture_pending = True
+			self.browser_timeout.start()
 			self.capture_requested_scroll = self.next_should_scroll
 			script = _CAPTURE_SCRIPT.replace("__SHOULD_SCROLL__", "true" if self.capture_requested_scroll else "false")
 			multiplier = -1 if self.rewind_pending else self.scroll_multiplier / (self.recovery_passes + 1)
@@ -428,6 +447,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 			self.page.runJavaScript(script, 0, self._capture_finished)
 
 	def _capture_finished(self, result: Any) -> None:
+		self.browser_timeout.stop()
 		self.capture_pending = False
 		if isinstance(result, str):
 			try:
@@ -436,12 +456,19 @@ class SpotifyPublicScrapeDialog(QDialog):
 				result = None
 		if not self.running or not isinstance(result, dict):
 			if self.running:
+				self.invalid_captures += 1
+				if self.invalid_captures >= 5:
+					self._finish("Spotify's browser repeatedly returned no scan data. Try scanning again.")
+					return
 				log(
 					f"spotify_public_scrape session={self.session_id} event=capture_invalid_result "
 					f"pass={self.iteration + 1} result_type={type(result).__name__}"
 				)
 				self.status.setText("The browser page did not return capture data; retrying the next scroll pass...")
 			return
+		self.invalid_captures = 0
+		if str(result.get("playlistName") or "").strip():
+			self.playlist_name = str(result["playlistName"]).strip()
 		before = len(self.tracks)
 		browser_total = result.get("reportedTotal")
 		if not self.playlist_cover_url and str(result.get("playlistCover") or "").startswith(("https://", "http://")):
@@ -571,6 +598,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 		was_running = self.running
 		self.running = False
 		self.timer.stop()
+		self.browser_timeout.stop()
 		self.start_button.setEnabled(True)
 		self.stop_button.setEnabled(False)
 		self.status.setText(message)
@@ -593,6 +621,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 				self.finish_emitted = True
 				metadata_gaps = metadata_gap_positions(emitted_tracks, self.playlist_cover_url, self.reported_total)
 				self.scrape_finished.emit({
+					"error": message if not emitted_tracks else None,
 					"id": self.playlist_id,
 					"name": self.playlist_name,
 					"tracks": emitted_tracks,
@@ -613,6 +642,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 		"""Stop rendering and safely delete the dialog after any blocking request exits."""
 		self.running = False
 		self.timer.stop()
+		self.browser_timeout.stop()
 		self.browser.stop()
 		worker = self.baseline_worker
 		if worker and worker.isRunning():

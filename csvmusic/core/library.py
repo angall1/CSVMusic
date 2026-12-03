@@ -330,6 +330,7 @@ def merge_playlist_scan(
 	effective_name = str(playlist.get("name") or name or "Spotify Playlist").strip() if playlist.get("custom_name") else str(name or playlist.get("name") or "Spotify Playlist").strip()
 	merged: list[dict] = []
 	seen: set[str] = set()
+	matched_previous: set[str] = set()
 	new_occurrences: dict[str, int] = {}
 	for position, raw in enumerate(tracks, start=1):
 		track = _normalized_track(raw, effective_name, position)
@@ -347,6 +348,8 @@ def merge_playlist_scan(
 			matching_old = [candidate for candidate in playlist.get("tracks", []) if _track_text_key(candidate) == text_key]
 			if len(matching_old) == 1:
 				old = matching_old[0]
+		if old:
+			matched_previous.add(_track_key(old))
 		track["year"] = release_year(track.get("year")) or release_year(old.get("year"))
 		if old.get("custom_title"):
 			track["title"] = old.get("title") or track["title"]
@@ -390,7 +393,13 @@ def merge_playlist_scan(
 			except ValueError:
 				pass
 		merged.append(track)
-	removed = [old for key, old in previous.items() if key not in seen]
+	removed = [old for key, old in previous.items() if key not in matched_previous]
+	if warning and removed:
+		# An incomplete capture cannot establish that unseen songs were removed.
+		retained = removed[:max(0, limit - len(merged))] if limit else removed
+		merged.extend(dict(old, playlist=effective_name) for old in retained)
+		warning = f"{warning} Retained {len(retained)} previously scanned tracks until a complete rescan confirms removals."
+		removed = []
 	playlist.update({
 		"name": effective_name,
 		"last_scanned_at": _now(),

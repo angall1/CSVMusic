@@ -3524,6 +3524,13 @@ class LibraryModeDialog(QDialog):
 		if not self._selected_ids():
 			QMessageBox.information(self, "Select Playlist", "Select the playlist you want to download first.")
 			return
+		selected = self._selected_playlists()
+		if any(not playlist.get("tracks") for playlist in selected):
+			QMessageBox.information(self, "Scan Playlist First", "Scan the selected playlist(s) first. No songs have been found in one or more selections yet; use the green rescan button, then try downloading again.")
+			return
+		if selected and not any(track.get("enabled", True) for playlist in selected for track in playlist.get("tracks", [])):
+			QMessageBox.information(self, "No Enabled Tracks", "Enable at least one song in the selected playlist(s) before downloading.")
+			return
 		if not self._open_settings(download_confirmation=True):
 			return
 		selected_ids = self._selected_ids()

@@ -86,16 +86,26 @@ def fetch_spotify_playlist(value: str, *, timeout: int = 20, session: requests.S
 	client = session or requests.Session()
 	last_result: SpotifyPlaylist | None = None
 	for attempt in range(3):
-		result = _fetch_spotify_source_page(client, url, source, timeout)
+		page_error = None
+		try:
+			result = _fetch_spotify_source_page(client, url, source, timeout)
+		except SpotifyImportError as exc:
+			page_error = exc
+			result = None
 		embed_result = _fetch_embed_source_page(client, source, timeout)
-		if embed_result and len(embed_result.tracks) > len(result.tracks):
-			embed_result.cover_url = embed_result.cover_url or result.cover_url
+		if result is None and embed_result is None:
+			if last_result is not None:
+				return last_result
+			raise page_error or SpotifyImportError("Spotify returned no readable tracks from its public pages.")
+		if embed_result and (result is None or len(embed_result.tracks) > len(result.tracks)):
+			embed_result.cover_url = embed_result.cover_url or (result.cover_url if result else None)
 			result = embed_result
 		elif embed_result and not result.cover_url:
 			result.cover_url = embed_result.cover_url
 		if not result.warning:
 			return result
-		last_result = result
+		if last_result is None or len(result.tracks) >= len(last_result.tracks):
+			last_result = result
 		time.sleep(0.4 * (attempt + 1))
 	return last_result if last_result is not None else _fetch_spotify_source_page(client, url, source, timeout)
 

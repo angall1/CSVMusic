@@ -92,7 +92,7 @@ def test_scan_rewinds_for_internal_gaps_and_bounds_retries(monkeypatch):
 		running=True, tracks=tracks, reported_total=432, playlist_cover_url="cover",
 		capture_requested_scroll=False, last_visible_positions=(), stalled=80,
 		next_should_scroll=False, iteration=114, base_scroll_interval_ms=350,
-		timer=Mock(), session_id="test", baseline_count=100, scrape_progress=Mock(),
+		timer=Mock(), browser_timeout=Mock(), session_id="test", baseline_count=100, scrape_progress=Mock(),
 		playlist_name="Classics", status=Mock(), recovery_passes=0,
 		_metadata_gap_positions=lambda: [], _stalled_safety_limit=lambda: 80,
 		_iteration_safety_limit=lambda: 300, _append_rendered_tracks=Mock(), _finish=Mock(),
@@ -107,3 +107,29 @@ def test_scan_rewinds_for_internal_gaps_and_bounds_retries(monkeypatch):
 	scan.stalled = 80
 	module.SpotifyPublicScrapeDialog._capture_finished(scan, {"tracks": []})
 	scan._finish.assert_called_once()
+
+
+def test_invalid_capture_responses_stop_after_bounded_retries(monkeypatch):
+	from types import SimpleNamespace
+	from unittest.mock import Mock
+	from csvmusic.ui import spotify_public_scrape as module
+	monkeypatch.setattr(module, "log", lambda message: None)
+	scan = SimpleNamespace(running=True, invalid_captures=0, browser_timeout=Mock(), status=Mock(), session_id="test", iteration=0, _finish=Mock())
+	for _ in range(4):
+		module.SpotifyPublicScrapeDialog._capture_finished(scan, None)
+	scan._finish.assert_not_called()
+	module.SpotifyPublicScrapeDialog._capture_finished(scan, None)
+	scan._finish.assert_called_once()
+
+
+def test_empty_scan_emits_error_and_stops_watchdog(qt_application):
+	from csvmusic.ui.spotify_public_scrape import SpotifyPublicScrapeDialog
+	scan = SpotifyPublicScrapeDialog()
+	results = []
+	scan.scrape_finished.connect(results.append)
+	scan.running = True
+	scan.browser_timeout.start()
+	scan._finish("No public rows found")
+	assert results[0]["error"] == "No public rows found"
+	assert not scan.browser_timeout.isActive()
+	scan.dispose()

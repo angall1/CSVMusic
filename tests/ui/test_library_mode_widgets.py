@@ -1,4 +1,5 @@
 # tabs only
+import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
@@ -190,3 +191,15 @@ def test_csv_rescan_selects_only_its_named_playlist(tmp_path):
 	worker.run()
 	assert results[1]["complete"]
 	assert results[1]["tracks"] == []
+
+@pytest.mark.parametrize("tracks, expected", [([], "Scan Playlist First"), ([{"enabled": False}], "No Enabled Tracks")])
+def test_empty_or_disabled_playlist_does_not_report_downloaded(monkeypatch, tracks, expected):
+	from types import SimpleNamespace
+	from csvmusic.ui import library_mode
+	messages = []
+	monkeypatch.setattr(library_mode.QMessageBox, "information", lambda *args: messages.append(args[1]))
+	dialog = SimpleNamespace(download_worker=None, single_download_worker=None,
+		_selected_ids=lambda: {"spotify:test"}, _selected_playlists=lambda: [{"tracks": tracks}],
+		_open_settings=lambda **kwargs: pytest.fail("Do not ask for download settings before a successful scan"))
+	library_mode.LibraryModeDialog._start_download(dialog)
+	assert messages == [expected]

@@ -521,3 +521,27 @@ def test_single_csv_can_gain_second_playlist_without_losing_identity(tmp_path):
 	results = import_csv_playlists(library, path)
 	assert results[0][0]["id"] == old_id
 	assert len(library["playlists"]) == 2
+
+
+def test_incomplete_rescan_retains_unseen_tracks_and_alternatives():
+	library = new_library()
+	add_playlist_urls(library, [URL])
+	playlist = merge_playlist_scan(library, "611N3KSs459UD5IVPH1ES4", "Mix", [_track("one"), _track("two")], reported_total=2)
+	playlist["tracks"][1]["preferred_video_id"] = "chosen-alternative"
+	playlist = merge_playlist_scan(library, "611N3KSs459UD5IVPH1ES4", "Mix", [_track("one")], reported_total=2, warning="Incomplete scan")
+	assert len(playlist["tracks"]) == 2
+	assert playlist["tracks"][1]["preferred_video_id"] == "chosen-alternative"
+	assert playlist["last_diff"]["removed"] == 0
+	assert "Retained 1" in playlist["scan_warning"]
+	playlist = merge_playlist_scan(library, "611N3KSs459UD5IVPH1ES4", "Mix", [_track("one")], reported_total=1)
+	assert len(playlist["tracks"]) == 1
+	assert playlist["last_diff"]["removed"] == 1
+
+
+def test_partial_rescan_does_not_duplicate_track_after_source_id_change():
+	library = new_library()
+	add_playlist_urls(library, [URL])
+	merge_playlist_scan(library, "611N3KSs459UD5IVPH1ES4", "Mix", [_track("old")], reported_total=1)
+	playlist = merge_playlist_scan(library, "611N3KSs459UD5IVPH1ES4", "Mix", [_track("new")], reported_total=2, warning="Incomplete scan")
+	assert len(playlist["tracks"]) == 1
+	assert playlist["last_diff"]["removed"] == 0

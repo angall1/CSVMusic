@@ -24,25 +24,25 @@ CSVMusic accepts playlist and album links from supported music services, or a pl
 Troubleshooting download or startup failures: see [download and security diagnostics](#download-and-security-diagnostics).
 
 Go here:
-https://github.com/angall1/CSVMusic/releases/tag/v1.7.12
+https://github.com/angall1/CSVMusic/releases/tag/v1.7.13
 
 Download one of the following based on your OS:
 
 ### Windows
-https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-windows.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.13/CSVMusic-windows.zip
 
 ### macOS (Apple Silicon)
 Requires macOS 12 Monterey or newer.
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-macos-arm64.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.13/CSVMusic-macos-arm64.zip
 
 ### macOS (Intel)
 Requires macOS 12 Monterey or newer. Big Sur (11) is not supported by the bundled Qt 6.8 runtime; changing the app's minimum-version metadata will not make it compatible. See [Qt's supported platforms](https://doc.qt.io/qt-6.8/supported-platforms.html).
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-macos-intel.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.13/CSVMusic-macos-intel.zip
 
 ### Linux
-https://github.com/angall1/CSVMusic/releases/download/v1.7.12/CSVMusic-linux.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.13/CSVMusic-linux.zip
 
 ### Download and security diagnostics
 
@@ -88,7 +88,18 @@ Python installations still require a supported graphical desktop environment for
 
 ---
 
-# What's New In 1.7.12
+# What's New In 1.7.13
+
+- Spotify scans now try the embed and browser independently when the normal public page has no readable tracks.
+- Unscanned playlists prompt you to scan first instead of incorrectly saying every song is already downloaded. Playlists with every song disabled also show a specific message.
+- Added browser-response timeouts and bounded invalid-response retries. Zero-track failures now appear in the rescan summary, and browser recovery captures the playlist name.
+- Incomplete rescans retain previously scanned songs and saved alternatives until a complete scan confirms removals.
+- Preserve the best partial result across retries and ignore late metadata responses from cancelled scan sessions.
+
+Validation: regression tests cover the failed-page fallback, unscanned downloads, partial rescans, browser failures, and cancelled sessions. The exact playlist from issue #107 has not been supplied for live reproduction.
+
+<details>
+<summary>Combined changes in v1.7.11 and v1.7.12</summary>
 
 Combined changes from **v1.7.11 and v1.7.12**:
 
@@ -103,6 +114,8 @@ Combined changes from **v1.7.11 and v1.7.12**:
 - **Release packaging:** Disabled UPX, verify downloaded yt-dlp binaries against upstream checksums, and publish `SHA256SUMS.txt`. These changes do not establish that an antivirus detection is a false positive.
 
 **Known limitations:** macOS 12 or newer is required. Big Sur support and the reported Defender detection remain unresolved.
+
+</details>
 
 <details>
 <summary>What's New In 1.7.10</summary>

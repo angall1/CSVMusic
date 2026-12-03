@@ -376,3 +376,34 @@ def test_parse_spotify_embed_playlist_warns_when_exactly_100_tracks():
 	assert "Spotify only let CSVMusic load 100 playlist tracks from this link" in playlist.warning
 	assert "If the original playlist has more tracks than this" in playlist.warning
 	assert "Open TuneMyMusic from CSVMusic" in playlist.warning
+
+@pytest.mark.parametrize("error_type", ["empty", "unavailable"])
+def test_embed_is_attempted_when_normal_page_fails(monkeypatch, error_type):
+	from csvmusic.core import spotify_import as module
+	def fail(*args):
+		if error_type == "empty":
+			raise module.SpotifyImportError("Spotify loaded the playlist, but no playable tracks were found.")
+		raise module.SpotifyPlaylistNotFoundError("Could not find playlist")
+	embed = module.SpotifyPlaylist("id", "Recovered", [{"title": "Song"}], total_count=1)
+	monkeypatch.setattr(module, "_fetch_spotify_source_page", fail)
+	monkeypatch.setattr(module, "_fetch_embed_source_page", lambda *args: embed)
+	assert module.fetch_spotify_playlist("37i9dQZF1DXcBWIGoYBM5M") is embed
+
+
+def test_original_error_is_preserved_when_both_sources_fail(monkeypatch):
+	from csvmusic.core import spotify_import as module
+	def fail(*args):
+		raise module.SpotifyImportError("specific failure")
+	monkeypatch.setattr(module, "_fetch_spotify_source_page", fail)
+	monkeypatch.setattr(module, "_fetch_embed_source_page", lambda *args: None)
+	with pytest.raises(module.SpotifyImportError, match="specific failure"):
+		module.fetch_spotify_playlist("37i9dQZF1DXcBWIGoYBM5M")
+
+
+def test_retry_keeps_best_partial_result(monkeypatch):
+	from csvmusic.core import spotify_import as module
+	results = iter([module.SpotifyPlaylist("id", "Mix", [{}, {}], warning="partial"), module.SpotifyPlaylist("id", "Mix", [{}], warning="partial"), module.SpotifyPlaylist("id", "Mix", [{}], warning="partial")])
+	monkeypatch.setattr(module, "_fetch_spotify_source_page", lambda *args: next(results))
+	monkeypatch.setattr(module, "_fetch_embed_source_page", lambda *args: None)
+	monkeypatch.setattr(module.time, "sleep", lambda *args: None)
+	assert len(module.fetch_spotify_playlist("37i9dQZF1DXcBWIGoYBM5M").tracks) == 2
