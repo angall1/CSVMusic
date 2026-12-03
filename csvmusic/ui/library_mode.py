@@ -1926,7 +1926,7 @@ class LibraryModeDialog(QDialog):
 		footer_left.setFont(QFont(mono_font, 8))
 		footer_left.setStyleSheet("color: #787872; letter-spacing: 0.9px;")
 		footer_right = QLabel(
-			f'ORIGINALLY <a href="{CREATOR_REPO_URL}" style="color:#f4f4f1;text-decoration:underline;">CSVMUSIC</a> BY {CREATOR_NAME.upper()}'
+			f'ORIGINALLY <a href="https://github.com/angall1/CSVMusic" style="color:#f4f4f1;text-decoration:underline;">CSVMUSIC</a> BY {CREATOR_NAME.upper()}'
 		)
 		footer_right.setFont(QFont(mono_font, 8))
 		footer_right.setStyleSheet("color: #969690; letter-spacing: 0.7px;")
