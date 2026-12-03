@@ -90,13 +90,18 @@ Python installations still require a supported graphical desktop environment for
 
 # What's New In 1.7.13
 
-- Spotify scans now try the embed and browser independently when the normal public page has no readable tracks.
-- Unscanned playlists prompt you to scan first instead of incorrectly saying every song is already downloaded. Playlists with every song disabled also show a specific message.
-- Added browser-response timeouts and bounded invalid-response retries. Zero-track failures now appear in the rescan summary, and browser recovery captures the playlist name.
-- Incomplete rescans retain previously scanned songs and saved alternatives until a complete scan confirms removals.
-- Preserve the best partial result across retries and ignore late metadata responses from cancelled scan sessions.
+This release includes the new scan fixes and the major changes from v1.7.11 and v1.7.12.
 
-Validation: regression tests cover the failed-page fallback, unscanned downloads, partial rescans, browser failures, and cancelled sessions. The exact playlist from issue #107 has not been supplied for live reproduction.
+- **Spotify scanning:** Try public-page, embed, and browser capture independently. Added browser timeouts, clearer failure summaries, and protection against late responses from cancelled scans. Incomplete rescans retain existing songs and saved alternatives until a complete scan confirms removals.
+- **Downloads:** Updated yt-dlp to **2026.11.23**, removed search initialization from direct YouTube downloads, and improved certificate/proxy and player-challenge errors. Unscanned playlists now prompt for a scan instead of incorrectly saying everything is downloaded.
+- **YouTube accounts:** Added **Reconnect / refresh YouTube session** and clearer checks distinguishing account sign-in from access to individual videos.
+- **Artwork and metadata:** Improved large Spotify playlist capture and custom playlist covers, prevented playlist art from replacing song artwork, and improved existing-file matching and release-year metadata.
+- **Library controls:** Added playlist search, a compact download time estimate, and a Download-button cue for missing songs. Playlists needing attention stay above complete playlists, ordered within each group by recent addition or successful download.
+- **Download settings:** Reorganized the settings, added optional playlist cover export as `icon.png`, and added a song-count limit prompt for Liked Songs. Includes multi-playlist CSV import and playlist regeneration without redownloading audio.
+- **Update checks:** Check on every startup; failed checks no longer count as successful checks.
+- **Headless and packaging:** Included the Docker/headless workflow, disabled UPX, verified downloaded yt-dlp binaries against upstream checksums, and added release checksums. Dependency downloads now avoid expired cached links.
+
+**Known limitations:** macOS 12 or newer is required. Big Sur support and the reported Defender detection remain unresolved; packaging changes do not establish that an antivirus detection is a false positive. The exact playlist from issue #107 has not been provided for live reproduction.
 
 <details>
 <summary>Combined changes in v1.7.11 and v1.7.12</summary>
