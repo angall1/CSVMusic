@@ -1918,17 +1918,6 @@ class LibraryModeDialog(QDialog):
 		splitter.setSizes([512, 768])
 		layout.addWidget(splitter, 1)
 
-		status_row = QHBoxLayout()
-		status_row.setContentsMargins(2, 0, 2, 0)
-		self.status = QLabel()
-		self.status.setWordWrap(True)
-		self.status.setStyleSheet("color: #c8c8c2; font-size: 11px;")
-		self.youtube_account_status = QLabel()
-		self.youtube_account_status.setStyleSheet("color: #969690; font-size: 11px;")
-		status_row.addWidget(self.status, 1)
-		status_row.addWidget(self.youtube_account_status)
-		layout.addLayout(status_row)
-
 		footer_bar = QFrame()
 		footer_bar.setObjectName("footerBar")
 		footer_layout = QHBoxLayout(footer_bar)
@@ -1947,6 +1936,17 @@ class LibraryModeDialog(QDialog):
 		footer_layout.addStretch(1)
 		footer_layout.addWidget(footer_right)
 		layout.addWidget(footer_bar)
+
+		status_row = QHBoxLayout()
+		status_row.setContentsMargins(2, 0, 2, 0)
+		self.status = QLabel()
+		self.status.setWordWrap(True)
+		self.status.setStyleSheet("color: #c8c8c2; font-size: 11px;")
+		self.youtube_account_status = QLabel()
+		self.youtube_account_status.setStyleSheet("color: #969690; font-size: 11px;")
+		status_row.addWidget(self.status, 1)
+		status_row.addWidget(self.youtube_account_status)
+		layout.addLayout(status_row)
 
 		body_qfont = QFont(body_font, 10)
 		for widget in self.findChildren(QWidget):
