@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from csvmusic.core.library import (
 	add_playlist_urls, edit_library_track, enabled_tracks, export_csv, library_status, library_track_path, load_library,
 	write_library_playlists, use_existing_track_file, import_csv_playlists, merge_playlist_scan, new_library, playlist_by_id, record_library_download_result,
-	rename_library_playlist, save_library, ordered_playlists,
+	rename_library_playlist, save_library, ordered_playlists, playlist_scan_label, playlist_scan_details, track_needs_match_review,
 )
 from csvmusic.core.log import log
 from csvmusic.core.audio_quality import audio_quality
@@ -70,9 +70,9 @@ def _pending_download_tracks(
 	tracks: list[dict], output_path: pathlib.Path, fmt: str, *, audio_signature: str,
 	audio_enabled: bool, prefix_numbers: bool, missing_only: bool = False,
 ) -> list[dict]:
-	"""Return rows needing work; Download All deliberately means missing files only."""
+	"""Return rows needing work; Download All includes missing files and explicitly queued replacements."""
 	if missing_only:
-		return [track for track in tracks if not library_track_path(track, output_path, fmt).exists()]
+		return [track for track in tracks if track.get("force_redownload") or not library_track_path(track, output_path, fmt).exists()]
 	return [
 		track for track in tracks
 		if track.get("force_redownload")
@@ -478,7 +478,7 @@ class RescanSummaryDialog(QDialog):
 		self.setWindowTitle("Rescan Summary")
 		layout = QVBoxLayout(self)
 		failed = sum(bool(result.get("error")) for result in results)
-		warnings = sum(bool(result.get("warning")) for result in results)
+		warnings = sum(bool(result.get("warning") or result.get("review")) for result in results)
 		heading = QLabel(f"{len(results)} playlists scanned · {failed} failed · {warnings} warnings")
 		heading.setWordWrap(True)
 		layout.addWidget(heading)
@@ -759,7 +759,7 @@ class LibrarySettingsDialog(QDialog):
 		self.embed_art = QCheckBox("Embed album artwork")
 		self.embed_art.setChecked(bool(cfg.get("embed_art", True)))
 		self.force = QCheckBox("Force-download low-confidence matches")
-		self.force.setChecked(bool(cfg.get("force_download_mode", False)))
+		self.force.setChecked(bool(cfg.get("force_download_mode", True)))
 		self.prefix_numbers = QCheckBox("Prefix filenames with playlist numbers (01-, 02-, etc.)")
 		self.prefix_numbers.setChecked(bool(cfg.get("prefix_track_numbers", False)))
 		self.m3u8 = QCheckBox("Write M3U8 playlists")
@@ -1488,6 +1488,8 @@ class LibraryModeDialog(QDialog):
 		self.download_worker: PipelineWorker | None = None
 		self.single_download_worker: SingleDownloadWorker | None = None
 		self.update_check_worker: UpdateCheckWorker | None = None
+		self.match_upgrade_worker = None
+		self.match_upgrade_library_path = None
 		self.youtube_startup_worker = None
 		self.scan_dialog: LibraryScanProgressDialog | None = None
 		self.scan_cancelled = False
@@ -1513,10 +1515,66 @@ class LibraryModeDialog(QDialog):
 		self._build_ui()
 		self._refresh()
 		QTimer.singleShot(1000, self._check_youtube_at_startup)
+		QTimer.singleShot(4000, self._check_match_upgrade)
 		if not bool(load_settings().get("hide_startup_disclaimer", False)):
 			QTimer.singleShot(0, self._show_startup_disclaimer)
 		else:
 			QTimer.singleShot(1500, self._start_update_check)
+
+
+	def _check_match_upgrade(self) -> None:
+		from csvmusic.core.match_upgrade import MATCH_UPGRADE_VERSION
+		from csvmusic.ui.match_upgrade import MatchUpgradeWorker
+		if self.library.get("match_upgrade_version", 0) >= MATCH_UPGRADE_VERSION or self.match_upgrade_worker:
+			return
+		if QApplication.activeModalWidget() is not None or self.scan_queue or any(
+			worker and worker.isRunning() for worker in (self.download_worker, self.single_download_worker, self.direct_worker)
+		):
+			QTimer.singleShot(4000, self._check_match_upgrade)
+			return
+		self.match_upgrade_library_path = self.library_path
+		worker = MatchUpgradeWorker(self.library, self)
+		self.match_upgrade_worker = worker
+		worker.completed.connect(self._offer_match_upgrade)
+		worker.finished.connect(self._match_upgrade_finished)
+		worker.finished.connect(worker.deleteLater)
+		worker.start()
+
+	def _match_upgrade_finished(self) -> None:
+		self.match_upgrade_worker = None
+
+	def _offer_match_upgrade(self, proposals: list, errors: list) -> None:
+		from csvmusic.core.match_upgrade import MATCH_UPGRADE_VERSION, apply_match_upgrade
+		if self.library_path != self.match_upgrade_library_path:
+			return
+		if any(worker and worker.isRunning() for worker in (self.download_worker, self.single_download_worker, self.direct_worker)):
+			return
+		if not proposals:
+			if not errors:
+				self.library["match_upgrade_version"] = MATCH_UPGRADE_VERSION
+				self._save()
+			return
+		message = QMessageBox(self)
+		message.setWindowTitle("Better Song Matches Found")
+		message.setIcon(QMessageBox.Question)
+		message.setText("We've improved the search algorithm and found better matches. Automatically rematch?")
+		message.setInformativeText(f"{len(proposals)} better title-and-artist matches found. Accepting queues replacements for your next Download run. Your current files stay in place until then.")
+		message.setDetailedText("\n".join(f"{p['title']} — {p['artists']}: {p['old']} → {p['candidate'].get('title')}" for p in proposals))
+		accept = message.addButton("Automatically Rematch", QMessageBox.AcceptRole)
+		message.addButton("Not Now", QMessageBox.RejectRole)
+		message.exec()
+		if message.clickedButton() is not accept:
+			return
+		count = 0
+		for proposal in proposals:
+			playlist = next((p for p in self.library.get("playlists", []) if p.get("id") == proposal["playlist_id"] and (p.get("platform") or "spotify") == proposal["platform"]), None)
+			if playlist and proposal["index"] < len(playlist.get("tracks", [])):
+				count += apply_match_upgrade(playlist["tracks"][proposal["index"]], proposal["state"], proposal["candidate"])
+		if not errors:
+			self.library["match_upgrade_version"] = MATCH_UPGRADE_VERSION
+		self._save()
+		self._refresh()
+		self.status.setText(f"Queued {count} improved song matches for the next Download run.")
 
 	def _check_youtube_at_startup(self) -> None:
 		from csvmusic.ui.workers import YouTubeSessionTestWorker
@@ -2326,7 +2384,13 @@ class LibraryModeDialog(QDialog):
 		elif not added and len(self.library.get("playlists", [])) == before:
 			self.status.setText("That playlist is already in this library.")
 		else:
-			self.status.setText("Playlist added. Press its green refresh button to scan tracks and cover art.")
+			self.status.setText("Playlist added. Scanning tracks and cover art...")
+		if added:
+			if self.scan_dialog is not None:
+				self.scan_queue.extend(added)
+				self.status.setText("Playlist added to the current scan queue.")
+			else:
+				self._begin_scan(added)
 
 	def _selected_ids(self) -> set[str]:
 		return {str(item.data(0, Qt.UserRole)) for item in self.playlist_tree.selectedItems()}
@@ -2347,13 +2411,15 @@ class LibraryModeDialog(QDialog):
 		)
 		if not playlists:
 			self.download_target.setText("Target playlist: None selected")
+			self.download_target.setToolTip("")
 			self.download_cover.clear()
 			self.download_cover.setText("♫")
 			self.download_button.setText("Download")
 			self.download_button.setEnabled(False)
 			return
 		names = [str(playlist.get("name") or "Unscanned Playlist") for playlist in playlists]
-		label = names[0] if len(names) == 1 else f"{len(names)} playlists: " + ", ".join(names)
+		self.download_target.setToolTip("\n".join(names))
+		label = names[0] if len(names) == 1 else f"{len(names)} playlists selected"
 		self.download_target.setText(f"SELECTED PLAYLIST\n{label}" if len(names) == 1 else f"SELECTED PLAYLISTS\n{label}")
 		self.download_cover.clear()
 		self.download_cover.setText("♫")
@@ -2451,10 +2517,11 @@ class LibraryModeDialog(QDialog):
 					captured = result.get("captured", 0)
 					reported = result.get("reported") or captured
 					lines.append(
-						f"{'✓' if not result.get('warning') else '⚠'} {result['name']}\n"
+						f"{'✓' if not (result.get('warning') or result.get('review')) else '⚠'} {result['name']}\n"
 						f"  Tracks: {captured}/{reported}  •  Added: {diff.get('added', 0)}  •  "
 						f"Removed: {diff.get('removed', 0)}  •  Unchanged: {diff.get('unchanged', 0)}\n"
 						f"  Downloaded: {result.get('downloaded', 0)}  •  Missing: {result.get('missing', 0)}"
+						+ (f"\n  Review matches: {result['review']}" if result.get("review") else "")
 						+ (f"\n  Warning: {result['warning']}" if result.get("warning") else "")
 					)
 				summary = RescanSummaryDialog(self.scan_results, "\n\n".join(lines), self)
@@ -2565,6 +2632,7 @@ class LibraryModeDialog(QDialog):
 				"diff": dict(merged.get("last_diff") or {}),
 				"downloaded": int(counts.get("downloaded", 0) or 0),
 				"missing": int(counts.get("missing", 0) or 0),
+				"review": sum(track_needs_match_review(track) for track in merged.get("tracks", [])),
 				"warning": warning,
 			})
 			log(f"library playlist scan merged id={playlist_id} tracks={len(data.get('tracks') or [])} complete={bool(data.get('complete'))}")
@@ -2765,6 +2833,8 @@ class LibraryModeDialog(QDialog):
 		output = self.library.get("output_dir") or ""
 		status = library_status(self.library, output, self.format_combo.currentText()) if hasattr(self, "format_combo") else {"playlists": {}, "totals": {}}
 		selected = self._selected_ids() if hasattr(self, "playlist_tree") else set()
+		playlist_scroll_position = self.playlist_tree.verticalScrollBar().value()
+		playlist_signals_blocked = self.playlist_tree.blockSignals(True)
 		self.playlist_tree.clear()
 		self.playlist_art_targets.clear()
 		error_counts = {
@@ -2794,15 +2864,17 @@ class LibraryModeDialog(QDialog):
 			item.setData(0, Qt.UserRole + 1, missing_count > 0)
 			redownload_count = int(counts.get("redownload", 0) or 0)
 			unscanned = not bool(playlist.get("last_scanned_at"))
-			incomplete_scan = bool(playlist.get("scan_warning")) or bool(total and track_count < total)
-			item.setSizeHint(0, QSize(0, 78 if unscanned or incomplete_scan or redownload_count else 68))
+			scan_status = playlist_scan_label(playlist)
+			incomplete_scan = bool(scan_status)
+			review_count = sum(track_needs_match_review(track) for track in playlist.get("tracks", []))
+			item.setSizeHint(0, QSize(0, 78 if unscanned or incomplete_scan or redownload_count or review_count else 68))
 			if unscanned:
 				row_color = QColor("#e08080")
 			elif incomplete_scan:
 				row_color = QColor("#f0cf82")
 			elif error_count:
 				row_color = QColor("#dda0a0")
-			elif redownload_count:
+			elif redownload_count or review_count:
 				row_color = QColor("#fff0a8")
 			elif missing_count:
 				row_color = QColor("#e7bcbc")
@@ -2840,14 +2912,20 @@ class LibraryModeDialog(QDialog):
 			if unscanned:
 				tracks_label.setStyleSheet("color: #700000; font-weight: bold; background: #ffd0a0; border: 1px solid #904000; padding: 3px;")
 			status_labels = [tracks_label]
-			scan_label = QLabel("INCOMPLETE SCAN") if incomplete_scan else None
-			missing_label = QLabel(f"{missing_count} missing") if missing_count else None
+			scan_label = QLabel(scan_status) if incomplete_scan else None
+			first_download = bool(playlist.get("tracks")) and not any(
+				track.get("last_downloaded_at") or track.get("downloaded_path") or track.get("downloaded_video_id")
+				for track in playlist.get("tracks", [])
+			)
+			missing_label = QLabel("Ready to download" if first_download and not unscanned and not error_count else f"{missing_count} missing") if missing_count else None
 			redownload_label = QLabel(f"{redownload_count} queued") if redownload_count else None
 			error_label = QPushButton(f"{error_count} errors") if error_count else None
 			if scan_label:
 				scan_label.setStyleSheet("color: #704000; font-weight: bold;")
-				scan_label.setToolTip(str(playlist.get("scan_warning") or "The captured track count is below Spotify's reported total."))
+				scan_label.setToolTip(playlist_scan_details(playlist))
 				status_labels.append(scan_label)
+			if review_count:
+				status_labels.append(QLabel(f"{review_count} {'match' if review_count == 1 else 'matches'} to review"))
 			if missing_label:
 				status_labels.append(missing_label)
 			if redownload_label:
@@ -2866,13 +2944,14 @@ class LibraryModeDialog(QDialog):
 			playlist_status = QLabel()
 			playlist_status.setFixedSize(26, 26)
 			playlist_status.setAlignment(Qt.AlignCenter)
-			playlist_status.setPixmap(_song_status_icon("warning" if unscanned or incomplete_scan or error_count or missing_count or redownload_count else "downloaded").pixmap(24, 24))
+			playlist_status.setPixmap(_song_status_icon("warning" if unscanned or incomplete_scan or error_count or missing_count or redownload_count or review_count else "downloaded").pixmap(24, 24))
 			playlist_status.setToolTip(
 				"This playlist has not been scanned. Press the green refresh button." if unscanned
-				else str(playlist.get("scan_warning") or "The playlist scan was incomplete. Rescan it.") if incomplete_scan
+				else playlist_scan_details(playlist) if incomplete_scan
 				else "One or more songs have download errors" if error_count
 				else f"{missing_count} song(s) have no downloaded file" if missing_count
 				else f"{redownload_count} song replacement(s) are queued" if redownload_count
+				else f"{review_count} downloaded match(es) need review. Select this playlist to inspect them." if review_count
 				else "Every song has a downloaded file"
 			)
 			if not unscanned:
@@ -2905,13 +2984,16 @@ class LibraryModeDialog(QDialog):
 		self._filter_playlists()
 		if not self.playlist_tree.selectedItems() and self.playlist_tree.topLevelItemCount():
 			self.playlist_tree.topLevelItem(0).setSelected(True)
+		self.playlist_tree.blockSignals(playlist_signals_blocked)
 		self._show_tracks()
 		self._update_download_target()
+		self.playlist_tree.verticalScrollBar().setValue(playlist_scroll_position)
+		QTimer.singleShot(0, lambda value=playlist_scroll_position: self.playlist_tree.verticalScrollBar().setValue(value))
 		totals = status.get("totals", {})
 		if totals:
 			self.status.setText(
 				f"Tracks {totals.get('enabled', 0)} | Downloaded {totals.get('downloaded', 0)} | "
-				f"Missing {totals.get('missing', 0)}"
+				f"Missing {totals.get('missing', 0)} | Unique files {totals.get('unique_files', 0)} | Shared entries {totals.get('shared_files', 0)}"
 			)
 
 	def _show_tracks(self) -> None:
@@ -2946,13 +3028,15 @@ class LibraryModeDialog(QDialog):
 			def issue_order(entry: tuple[int, dict]) -> int:
 				from csvmusic.core.library import has_unresolved_download_error
 				_original_index, source_track = entry
-				if source_track.get("low_confidence_review"):
+				if track_needs_match_review(source_track):
 					return 0
-				if has_unresolved_download_error(dict(source_track, playlist=playlist.get("name") or "Playlist"), output, fmt):
+				if source_track.get("force_redownload"):
 					return 1
+				if has_unresolved_download_error(dict(source_track, playlist=playlist.get("name") or "Playlist"), output, fmt):
+					return 2
 				probe = dict(source_track)
 				probe["playlist"] = playlist.get("name") or "Playlist"
-				return 3 if library_track_path(probe, output, fmt).exists() else 2
+				return 4 if library_track_path(probe, output, fmt).exists() else 3
 			indexed_tracks.sort(key=issue_order)
 			remaining = max(0, self.track_display_limit - displayed_tracks)
 			for display_index, (index, track) in enumerate(indexed_tracks[:remaining], start=displayed_tracks):
@@ -2961,7 +3045,7 @@ class LibraryModeDialog(QDialog):
 				candidate["playlist"] = playlist.get("name") or "Playlist"
 				from csvmusic.core.library import has_unresolved_download_error
 				has_error = has_unresolved_download_error(candidate, output, fmt)
-				needs_review = bool(track.get("low_confidence_review"))
+				needs_review = track_needs_match_review(track)
 				audio_path = library_track_path(candidate, output, fmt)
 				file_exists = audio_path.exists()
 				quality = audio_quality(audio_path) if file_exists else None
@@ -2970,11 +3054,11 @@ class LibraryModeDialog(QDialog):
 				elif has_error:
 					state = "Error"
 				elif track.get("force_redownload"):
-					state = "Redownload"
+					state = "Awaiting download"
 				elif file_exists:
-					state = "Downloaded"
+					state = "Shared file" if track.get("shared_file_row") else "Downloaded"
 				else:
-					state = "Missing"
+					state = "Missing" if any(track.get(field) for field in ("last_downloaded_at", "downloaded_path", "downloaded_video_id")) else "Ready to download"
 				downloaded_title = str(track.get("downloaded_video_title") or "").strip() if file_exists else ""
 				if downloaded_title.startswith(("http://", "https://")):
 					downloaded_title = str(track.get("title") or "Downloaded song").strip()
@@ -2984,6 +3068,16 @@ class LibraryModeDialog(QDialog):
 					else f'Downloaded: "{downloaded_title}"' if downloaded_title
 					else ""
 				)
+				if track.get("shared_file_row"):
+					youtube_info = f"Shares the downloaded file with playlist row {track['shared_file_row']}."
+				elif track.get("output_collision") and not file_exists:
+					youtube_info = "Filename collision: this version needs its own download. The old file is preserved."
+				if track.get("force_redownload"):
+					selection = str(track.get("preferred_video_label") or "").strip()
+					if not selection or selection.startswith(("http://", "https://")):
+						video_id = str(track.get("preferred_video_id") or "").strip()
+						selection = f"Selected YouTube video: {video_id}" if video_id else f"Automatic match for {track.get('title') or 'this song'} — {track.get('artists') or ''}"
+					youtube_info = f"Queued to download: {selection}"
 				track_gain = int(track.get("audio_volume_gain", 0) or 0)
 				if track_gain:
 					gain_text = f"Song level: {track_gain:+d} dB"
@@ -3006,6 +3100,8 @@ class LibraryModeDialog(QDialog):
 				elif state == "Error":
 					shade = "#dda0a0"
 				elif track.get("force_redownload"):
+					shade = "#fff0a8"
+				elif state == "Ready to download":
 					shade = "#fff0a8"
 				elif not file_exists:
 					shade = "#e7bcbc"
@@ -3051,8 +3147,9 @@ class LibraryModeDialog(QDialog):
 				album_label.setToolTip("Double-click to edit the song title and album")
 				album_label.double_clicked.connect(lambda playlist_key=str(playlist_id), track_index=index: self._edit_track_metadata(playlist_key, track_index))
 				download = QLabel(youtube_info)
+				download.setToolTip(youtube_info)
 				download_font = QFont("Comic Sans MS", 8)
-				download_font.setBold(needs_review)
+				download_font.setBold(needs_review or bool(track.get("force_redownload")))
 				download.setFont(download_font)
 				download.setStyleSheet("color: #555555;")
 				download.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
@@ -3065,12 +3162,13 @@ class LibraryModeDialog(QDialog):
 				status_icon = QLabel()
 				status_icon.setFixedSize(26, 26)
 				status_icon.setAlignment(Qt.AlignCenter)
-				status_icon.setPixmap(_song_status_icon(icon_kind).pixmap(24, 24))
+				status_icon.setPixmap((_download_icon() if state == "Ready to download" else _song_status_icon(icon_kind)).pixmap(24, 24))
 				status_icon.setToolTip(
-					"Review this low-confidence downloaded match" if needs_review
+					str(track.get("match_review_reason") or "Review this low-confidence downloaded match") if needs_review
 					else "Last download failed" if has_error
 					else "Replacement queued for the next Download run" if track.get("force_redownload")
 					else "Audio file found" if icon_kind == "downloaded"
+					else "Click Download above to download this song." if state == "Ready to download"
 					else "Audio file is missing"
 				)
 				card_layout.addWidget(status_icon)
@@ -3079,7 +3177,7 @@ class LibraryModeDialog(QDialog):
 					state_label.setToolTip("View the saved download error")
 					state_label.clicked.connect(lambda _checked=False, source=track: self._show_track_error(source))
 				else:
-					state_label = QLabel(state)
+					state_label = QLabel("Awaiting\ndownload" if state == "Awaiting download" else state)
 					state_label.setAlignment(Qt.AlignCenter)
 					state_label.setStyleSheet("font-weight: 600; color: #303030;")
 				state_label.setMinimumWidth(72)
@@ -3125,8 +3223,12 @@ class LibraryModeDialog(QDialog):
 					settings_button.setFixedSize(42, 42)
 					settings_button.clicked.connect(lambda _checked=False, target=item: self._open_track_settings(target))
 					card_layout.addWidget(settings_button)
-				if file_exists and (has_error or track.get("force_redownload")):
-					use_existing = QPushButton("Use existing file / cancel replacement")
+				if file_exists and has_error and not track.get("force_redownload"):
+					use_existing = QPushButton("Keep file")
+					use_existing.setFont(QFont("Comic Sans MS", 10, QFont.Bold))
+					use_existing.setToolTip("Keep the downloaded file and cancel its queued replacement or retry.")
+					use_existing.setAccessibleName("Keep existing downloaded file")
+					use_existing.setMinimumSize(use_existing.sizeHint())
 					use_existing.clicked.connect(lambda _checked=False, key=str(playlist_id), row=index: self._use_existing_file(key, row))
 					card_layout.addWidget(use_existing)
 				self.track_tree.setItemWidget(item, 0, card)
@@ -3229,6 +3331,9 @@ class LibraryModeDialog(QDialog):
 			return
 		track = playlist["tracks"][track_index]
 		track["low_confidence_review"] = False
+		from csvmusic.core.library import download_match_fingerprint
+		track["accepted_match_fingerprint"] = download_match_fingerprint(track)
+		track["match_review_reason"] = None
 		self._save()
 		self._refresh()
 		self.status.setText(f"Accepted the downloaded match for '{track.get('title') or 'song'}'.")
@@ -3573,7 +3678,7 @@ class LibraryModeDialog(QDialog):
 			return
 		if not tracks and not cfg.get("download_playlist_cover", False):
 			message = (
-				"There are no missing tracks in the library."
+				"There are no missing tracks or queued replacements in the library."
 				if missing_only else "All enabled tracks in the selected playlist are already downloaded."
 			)
 			if written:
@@ -3624,7 +3729,7 @@ class LibraryModeDialog(QDialog):
 		}
 		active_playlists = _playlists_contributing_tracks(selected_playlists, tracks) if tracks else selected_playlists
 		target_names = [str(playlist.get("name") or "Unscanned Playlist") for playlist in active_playlists]
-		target_text = target_names[0] if len(target_names) == 1 else f"{len(target_names)} playlists: " + ", ".join(target_names)
+		target_text = target_names[0] if len(target_names) == 1 else f"{len(target_names)} playlists"
 		self.download_cover.clear()
 		self.download_cover.setText("♫")
 		if len(active_playlists) == 1:
@@ -3652,7 +3757,7 @@ class LibraryModeDialog(QDialog):
 			audio_processing=audio, mp3_quality=int(cfg.get("mp3_quality", 0) or 0),
 			force_lr_stereo=bool(cfg.get("force_lr_stereo", False)),
 			disable_aac_pns=bool(cfg.get("disable_aac_pns", False)),
-			legacy_options=legacy, force_download=bool(cfg.get("force_download_mode", False)),
+			legacy_options=legacy, force_download=bool(cfg.get("force_download_mode", True)),
 			tracks_override=tracks, m3u_tracks_override=all_playlist_tracks,
 			m3u_output_dir=cfg.get("m3u_output_dir"),
 			playlist_covers={str(p.get("name") or "Playlist"): str(p.get("cover_url") or "") for p in selected_playlists} if cfg.get("download_playlist_cover", False) else None,
@@ -3817,6 +3922,11 @@ class LibraryModeDialog(QDialog):
 		self.accept()
 
 	def closeEvent(self, event) -> None:
+		if self.match_upgrade_worker and self.match_upgrade_worker.isRunning():
+			self.match_upgrade_worker.requestInterruption()
+			self.match_upgrade_worker.finished.connect(self.close)
+			event.ignore()
+			return
 		if self.download_worker and self.download_worker.isRunning():
 			self.download_worker.stop()
 			self.status.setText("Stopping the current download before closing...")

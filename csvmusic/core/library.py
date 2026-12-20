@@ -14,7 +14,7 @@ from urllib.parse import urlparse
 
 from csvmusic.core.spotify_import import parse_spotify_source
 from csvmusic.core.downloader import sanitize_name, write_m3u
-from csvmusic.core.track_output import expected_track_path
+from csvmusic.core.track_output import expected_track_path, assign_output_names
 from csvmusic.core.youtube_music_import import parse_youtube_music_source
 from csvmusic.core.apple_music_import import parse_apple_music_source_url
 from csvmusic.core.deezer_import import parse_deezer_source
@@ -44,7 +44,45 @@ def load_library(path: str | pathlib.Path) -> dict:
 		raise ValueError("This is not a supported CSVMusic library file.")
 	if not isinstance(data.get("playlists"), list):
 		raise ValueError("The library playlist list is invalid.")
+	prepare_library_outputs(data)
 	return data
+
+
+def playlist_scan_label(playlist: dict) -> str:
+	"""Separate missing rows from warnings about an otherwise full capture."""
+	warning = str(playlist.get("scan_warning") or "")
+	total = int(playlist.get("reported_total") or 0)
+	captured = int(playlist.get("scan_captured_count", len(playlist.get("tracks", []))))
+	if (total and captured < total) or (warning and (not total or "previously scanned tracks" in warning)):
+		return "INCOMPLETE SCAN"
+	if not warning:
+		return ""
+	if "album metadata" in warning.lower():
+		return "Album metadata incomplete"
+	if "sign-in" in warning.lower():
+		return "Spotify sign-in blocked verification"
+	return "Scan verification incomplete"
+
+
+def playlist_scan_details(playlist: dict) -> str:
+	label = playlist_scan_label(playlist)
+	if not label:
+		return ""
+	warning = str(playlist.get("scan_warning") or "")
+	if label == "Album metadata incomplete":
+		missing = [str(track.get("title") or "Untitled") for track in playlist.get("tracks", []) if not str(track.get("album") or "").strip()]
+		details = "The saved track count matches the reported total. The scan could not fully verify album names or artwork. This does not mean songs are missing."
+		if missing:
+			details += "\nSongs without an album name:\n" + "\n".join(missing[:10])
+			if len(missing) > 10:
+				details += f"\n…and {len(missing) - 10} more."
+		return details + "\n\nScan details: " + warning
+	return warning or "The captured track count is below the reported total. Rescan to capture the remaining songs."
+
+
+def track_needs_match_review(track: dict) -> bool:
+	"""A queued replacement supersedes review of the old downloaded match."""
+	return bool(track.get("low_confidence_review")) and not bool(track.get("force_redownload"))
 
 
 def ordered_playlists(library: dict, statuses: dict | None = None, errors: dict | None = None) -> list[dict]:
@@ -66,6 +104,7 @@ def ordered_playlists(library: dict, statuses: dict | None = None, errors: dict 
 			not playlist.get("last_scanned_at") or playlist.get("scan_warning")
 			or len(playlist.get("tracks", [])) < (playlist.get("reported_total") or 0)
 			or counts.get("missing") or counts.get("redownload") or (errors or {}).get(key)
+			or any(track_needs_match_review(track) for track in playlist.get("tracks", []))
 		)
 		return attention, timestamp, index
 	return [playlist for _, playlist in sorted(enumerate(library.get("playlists", [])), key=priority, reverse=True)]
@@ -299,6 +338,29 @@ def use_existing_track_file(track: dict, output_dir: str | pathlib.Path, fmt: st
 	return path
 
 
+def download_match_fingerprint(track: dict) -> str:
+	values = [track.get(field) for field in ("title", "artists", "downloaded_video_id", "downloaded_video_title")]
+	return hashlib.sha256(json.dumps(values, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def downloaded_match_warning(track: dict) -> str | None:
+	from csvmusic.core.ytmusic_match import title_matches, artist_matches
+	title = str(track.get("downloaded_video_title") or "").strip()
+	if not title or title.startswith(("http://", "https://")):
+		return None
+	if track.get("accepted_match_fingerprint") == download_match_fingerprint(track):
+		return None
+	if (track.get("preferred_selection_locked") and track.get("preferred_video_id")
+		and track.get("preferred_video_id") == track.get("downloaded_video_id")):
+		return None
+	if not title_matches(track, {"title": title}):
+		return f"Downloaded title '{title}' does not match '{track.get('title') or ''}' under the updated matching rules. Review the song or choose an alternative."
+	publisher = str(track.get("downloaded_video_publisher") or "").strip()
+	if publisher and not artist_matches(track, {"title": title, "author": publisher}):
+		return f"Downloaded artist '{publisher}' could not be matched to '{track.get('artists') or ''}'. Review the source or choose an alternative."
+	return None
+
+
 def merge_playlist_scan(
 	library: dict,
 	playlist_id: str,
@@ -363,7 +425,7 @@ def merge_playlist_scan(
 		track["preferred_selection_locked"] = bool(old.get("preferred_selection_locked", False))
 		track["audio_volume_gain"] = int(old.get("audio_volume_gain", track.get("audio_volume_gain", 0)) or 0)
 		# These describe the downloaded file, not the latest scraped metadata.
-		for field in ("audio_processing_signature", "filename_prefix_number", "filename_prefix_width"):
+		for field in ("audio_processing_signature", "filename_prefix_number", "filename_prefix_width", "output_suffix", "output_collision"):
 			track[field] = old.get(field)
 		track["force_redownload"] = bool(old.get("force_redownload", False))
 		track["last_error"] = old.get("last_error") or None
@@ -382,6 +444,8 @@ def merge_playlist_scan(
 		track["downloaded_path"] = old_downloaded_path or None
 		track["low_confidence_review"] = bool(old.get("low_confidence_review", False))
 		track["download_confidence"] = old.get("download_confidence")
+		track["accepted_match_fingerprint"] = old.get("accepted_match_fingerprint")
+		track["match_review_reason"] = old.get("match_review_reason")
 		# A failed first download can be satisfied by a manually supplied file.
 		# Existing replacement requests and previous downloads are ambiguous:
 		# only explicit acceptance may clear those states.
@@ -400,11 +464,19 @@ def merge_playlist_scan(
 		merged.extend(dict(old, playlist=effective_name) for old in retained)
 		warning = f"{warning} Retained {len(retained)} previously scanned tracks until a complete rescan confirms removals."
 		removed = []
+	assign_output_names(merged, pathlib.Path(library.get("output_dir") or ""), str(library.get("format") or "mp3"))
+	for track in merged:
+		if library_track_path(dict(track, playlist=effective_name), pathlib.Path(library.get("output_dir") or ""), str(library.get("format") or "mp3")).is_file():
+			reason = downloaded_match_warning(track)
+			if reason:
+				track["low_confidence_review"] = True
+				track["match_review_reason"] = reason
 	playlist.update({
 		"name": effective_name,
 		"last_scanned_at": _now(),
 		"reported_total": reported_total,
 		"scan_warning": warning,
+		"scan_captured_count": len(tracks),
 		"cover_url": cover_url or playlist.get("cover_url"),
 		"tracks": merged,
 		"last_diff": {
@@ -437,6 +509,7 @@ def playlist_by_id(library: dict, playlist_id: str) -> dict | None:
 
 
 def enabled_tracks(library: dict, playlist_ids: set[str] | None = None) -> list[dict]:
+	prepare_library_outputs(library)
 	result: list[dict] = []
 	for playlist in library.get("playlists", []):
 		if playlist_ids is not None and _playlist_key(playlist) not in playlist_ids and playlist.get("id") not in playlist_ids:
@@ -498,7 +571,10 @@ def record_library_download_result(
 				(match or {}).get("author") or (match or {}).get("artists") or stored.get("downloaded_video_publisher")
 			)
 			stored["low_confidence_review"] = bool(low_confidence)
+			stored["match_review_reason"] = None
+			stored["accepted_match_fingerprint"] = None
 			stored["download_confidence"] = confidence
+			stored["output_suffix"] = track.get("output_suffix") or stored.get("output_suffix")
 			stored["filename_prefix_number"] = track.get("filename_prefix_number") or None
 			stored["filename_prefix_width"] = track.get("filename_prefix_width") or None
 			stored["audio_processing_signature"] = track.get("audio_processing_signature") or None
@@ -533,25 +609,47 @@ def has_unresolved_download_error(track: dict, output_dir: str | pathlib.Path, f
 	)
 
 
+def prepare_library_outputs(library: dict, output_dir: str | pathlib.Path | None = None, fmt: str | None = None) -> None:
+	for playlist in library.get("playlists", []):
+		tracks = playlist.get("tracks", [])
+		for track in tracks:
+			track["playlist"] = playlist.get("name") or "Playlist"
+		assign_output_names(tracks, pathlib.Path(output_dir if output_dir is not None else library.get("output_dir") or ""), fmt or str(library.get("format") or "mp3"))
+
+
 def library_status(library: dict, output_dir: str | pathlib.Path, fmt: str) -> dict:
+	prepare_library_outputs(library, output_dir, fmt)
 	root = pathlib.Path(output_dir)
+	all_files: set[str] = set()
 	by_playlist: dict[str, dict] = {}
 	totals = {"enabled": 0, "downloaded": 0, "missing": 0, "disabled": 0, "redownload": 0}
 	for playlist in library.get("playlists", []):
 		status = {"enabled": 0, "downloaded": 0, "missing": 0, "disabled": 0, "redownload": 0}
-		for stored in playlist.get("tracks", []):
+		files: dict[str, int] = {}
+		for row, stored in enumerate(playlist.get("tracks", [])):
+			stored.pop("shared_file_row", None)
 			status["enabled"] += 1
 			track = dict(stored)
 			track["playlist"] = playlist.get("name") or "Playlist"
 			if stored.get("force_redownload"):
 				status["redownload"] += 1
-			if library_track_path(track, root, fmt).exists():
+			file_path = library_track_path(track, root, fmt)
+			if file_path.is_file():
 				status["downloaded"] += 1
+				file_key = str(file_path.resolve()).casefold()
+				if file_key in files:
+					stored["shared_file_row"] = files[file_key] + 1
+				files.setdefault(file_key, row)
+				all_files.add(file_key)
 			else:
 				status["missing"] += 1
+		status["unique_files"] = len(files)
+		status["shared_files"] = status["downloaded"] - len(files)
 		by_playlist[_playlist_key(playlist)] = status
 		for key in totals:
 			totals[key] += status[key]
+	totals["unique_files"] = len(all_files)
+	totals["shared_files"] = totals["downloaded"] - len(all_files)
 	return {"totals": totals, "playlists": by_playlist}
 
 

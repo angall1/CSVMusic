@@ -40,13 +40,13 @@ def test_output_plan_reconciles_playlist_rows_with_physical_files(tmp_path: path
 	assert len(plan.duplicate_rows) == 60
 
 
-def test_output_plan_treats_sanitized_filename_collisions_as_shared_files(tmp_path: pathlib.Path) -> None:
+def test_output_plan_separates_sanitized_filename_collisions(tmp_path: pathlib.Path) -> None:
 	tracks = [_track("Question"), _track("Question\x01")]
 
 	plan = plan_track_outputs(tracks, tmp_path, "mp3")
 
-	assert plan.queued_rows == (0,)
-	assert plan.duplicate_rows == {1: 0}
+	assert plan.queued_rows == (0, 1)
+	assert plan.duplicate_rows == {}
 
 
 def test_output_plan_queues_forced_redownload_when_file_exists(tmp_path: pathlib.Path) -> None:
@@ -68,3 +68,30 @@ def test_expected_track_path_supports_optional_number_prefix(tmp_path: pathlib.P
 	track["filename_prefix_width"] = 2
 
 	assert expected_track_path(track, tmp_path, "mp3").name == "01- Artist - Opening Song.mp3"
+
+
+def test_distinct_releases_get_stable_names_and_preserve_old_file(tmp_path):
+	tracks = [dict(_track("Song"), sp_id="one", album="Album"), dict(_track("Song"), sp_id="two", album="Single")]
+	old = expected_track_path(tracks[0], tmp_path, "mp3")
+	old.parent.mkdir()
+	old.write_bytes(b"original")
+	for track in tracks:
+		track["downloaded_path"] = str(old)
+	plan = plan_track_outputs(tracks, tmp_path, "mp3")
+	assert plan.queued_rows == (0, 1)
+	paths = [expected_track_path(track, tmp_path, "mp3") for track in tracks]
+	assert paths[0] != paths[1]
+	assert all(not track["downloaded_path"] for track in tracks)
+	plan_track_outputs(list(reversed(tracks)), tmp_path, "mp3")
+	assert paths == [expected_track_path(track, tmp_path, "mp3") for track in tracks]
+	assert old.read_bytes() == b"original"
+
+
+def test_collision_names_are_used_in_m3u(tmp_path):
+	from csvmusic.core.downloader import write_m3u
+	tracks = [dict(_track("Song"), sp_id="one", album="Album"), dict(_track("Song"), sp_id="two", album="Single")]
+	plan_track_outputs(tracks, tmp_path, "mp3")
+	manifest = write_m3u(tmp_path, "Playlist", tracks, "mp3")
+	lines = manifest.read_text(encoding="utf-8").splitlines()
+	for track in tracks:
+		assert expected_track_path(track, tmp_path, "mp3").name in lines

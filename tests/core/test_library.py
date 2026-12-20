@@ -271,7 +271,7 @@ def test_library_status_uses_real_output_files(tmp_path):
 	path.parent.mkdir(parents=True)
 	path.write_bytes(b"audio")
 	status = library_status(library, tmp_path, "m4a")
-	assert status["totals"] == {"enabled": 2, "downloaded": 1, "missing": 1, "disabled": 0, "redownload": 0}
+	assert status["totals"] == {"enabled": 2, "downloaded": 1, "missing": 1, "disabled": 0, "redownload": 0, "unique_files": 1, "shared_files": 0}
 
 
 def test_successful_replacement_clears_redownload_flag(tmp_path):
@@ -299,7 +299,7 @@ def test_redownload_flag_does_not_make_existing_file_missing(tmp_path):
 
 	status = library_status(library, tmp_path, "m4a")["totals"]
 
-	assert status == {"enabled": 1, "downloaded": 1, "missing": 0, "disabled": 0, "redownload": 1}
+	assert status == {"enabled": 1, "downloaded": 1, "missing": 0, "disabled": 0, "redownload": 1, "unique_files": 1, "shared_files": 0}
 
 
 def test_library_download_error_is_recorded_and_cleared_on_success(tmp_path):
@@ -545,3 +545,110 @@ def test_partial_rescan_does_not_duplicate_track_after_source_id_change():
 	playlist = merge_playlist_scan(library, "611N3KSs459UD5IVPH1ES4", "Mix", [_track("new")], reported_total=2, warning="Incomplete scan")
 	assert len(playlist["tracks"]) == 1
 	assert playlist["last_diff"]["removed"] == 0
+
+
+def test_rescan_flags_downloaded_wrong_title_and_remembers_acceptance(tmp_path):
+	from csvmusic.core.library import download_match_fingerprint
+	library = new_library()
+	library.update(output_dir=str(tmp_path), format="mp3")
+	add_playlist_urls(library, [URL])
+	key = "611N3KSs459UD5IVPH1ES4"
+	source = dict(_track("moon", "C Moon - 2018 Remaster"), artists="Wings")
+	playlist = merge_playlist_scan(library, key, "Classics", [source])
+	file = tmp_path / "wrong.mp3"
+	file.write_bytes(b"existing audio")
+	playlist["tracks"][0].update(downloaded_path=str(file), downloaded_video_id="wrong", downloaded_video_title="Daytime Nightime Suffering (2022 Remaster)")
+	track = merge_playlist_scan(library, key, "Classics", [source])["tracks"][0]
+	assert track["low_confidence_review"]
+	assert "does not match" in track["match_review_reason"]
+	assert file.read_bytes() == b"existing audio"
+	track["accepted_match_fingerprint"] = download_match_fingerprint(track)
+	track["low_confidence_review"] = False
+	track["match_review_reason"] = None
+	track = merge_playlist_scan(library, key, "Classics", [source])["tracks"][0]
+	assert not track["low_confidence_review"]
+	track["downloaded_video_title"] = "Another Wrong Song"
+	assert merge_playlist_scan(library, key, "Classics", [source])["tracks"][0]["low_confidence_review"]
+
+
+def test_rescan_match_review_respects_manual_choices_and_missing_metadata():
+	from csvmusic.core.library import downloaded_match_warning
+	track = {"title": "C Moon - 2018 Remaster", "downloaded_video_title": "C Moon (2022 Remaster)"}
+	assert downloaded_match_warning(track) is None
+	track["downloaded_video_title"] = "Different Title"
+	track.update(preferred_selection_locked=True, preferred_video_id="manual", downloaded_video_id="manual")
+	assert downloaded_match_warning(track) is None
+	track["downloaded_video_id"] = "other"
+	assert downloaded_match_warning(track)
+	track["downloaded_video_title"] = ""
+	assert downloaded_match_warning(track) is None
+
+
+def test_full_track_count_with_metadata_warning_is_not_missing_tracks():
+	from csvmusic.core.library import playlist_scan_label
+	playlist = {"tracks": [{}] * 23, "reported_total": 23, "scan_warning": "Incomplete album metadata. Sign-in wall."}
+	assert playlist_scan_label(playlist) == "Album metadata incomplete"
+	playlist["scan_captured_count"] = 12
+	assert playlist_scan_label(playlist) == "INCOMPLETE SCAN"
+	playlist.pop("scan_captured_count")
+	playlist["scan_warning"] = "Retained 11 previously scanned tracks until a complete rescan confirms removals."
+	assert playlist_scan_label(playlist) == "INCOMPLETE SCAN"
+	playlist["scan_warning"] = None
+	assert playlist_scan_label(playlist) == ""
+
+
+def test_review_matches_sort_a_downloaded_playlist_above_green_playlists():
+	from csvmusic.core.library import ordered_playlists
+	flagged = {"id": "old", "last_scanned_at": "2026-01-01", "added_at": "2026-01-01", "tracks": [{"low_confidence_review": True}]}
+	green = {"id": "new", "last_scanned_at": "2026-12-01", "added_at": "2026-12-01", "tracks": [{}]}
+	assert ordered_playlists({"playlists": [green, flagged]}) == [flagged, green]
+
+
+def test_album_metadata_warning_names_only_saved_metadata_gaps():
+	from csvmusic.core.library import playlist_scan_details
+	playlist = {"reported_total": 2, "tracks": [{"title": "Complete", "album": "Album"}, {"title": "Needs album", "album": ""}], "scan_warning": "2 tracks still have incomplete album metadata."}
+	details = playlist_scan_details(playlist)
+	assert "This does not mean songs are missing" in details
+	assert "Needs album" in details
+	assert "Complete" not in details
+
+
+def test_library_counts_unique_files_and_labels_duplicate_entries(tmp_path):
+	from csvmusic.core.library import library_status
+	from csvmusic.core.track_output import expected_track_path
+	tracks = [{"title": "Song", "artists": "Artist", "playlist": "Test", "sp_id": "same"} for _ in range(2)]
+	path = expected_track_path(tracks[0], tmp_path, "mp3")
+	path.parent.mkdir()
+	path.write_bytes(b"audio")
+	library = {"output_dir": str(tmp_path), "format": "mp3", "playlists": [{"id": "test", "name": "Test", "tracks": tracks}]}
+	counts = library_status(library, tmp_path, "mp3")["totals"]
+	assert counts["downloaded"] == 2
+	assert counts["unique_files"] == 1
+	assert counts["shared_files"] == 1
+	assert tracks[1]["shared_file_row"] == 1
+	tracks[1]["sp_id"] = "different-recording"
+	counts = library_status(library, tmp_path, "mp3")["totals"]
+	assert counts["downloaded"] == 0
+	assert counts["missing"] == 2
+	assert path.read_bytes() == b"audio"
+
+
+def test_collision_download_survives_save_and_rescan(tmp_path):
+	from csvmusic.core.library import save_library, load_library, record_library_download_result, library_track_path
+	library = new_library(output_dir=str(tmp_path))
+	library["format"] = "mp3"
+	add_playlist_urls(library, [URL])
+	rows = [_track("first", "Same Song"), _track("second", "Same Song")]
+	playlist = merge_playlist_scan(library, "611N3KSs459UD5IVPH1ES4", "Mix", rows)
+	tracks = enabled_tracks(library)
+	path = expected_track_path(tracks[0], tmp_path, "mp3")
+	path.parent.mkdir()
+	path.write_bytes(b"new audio")
+	database = tmp_path / "library.json"
+	save_library(database, library)
+	record_library_download_result(database, "611N3KSs459UD5IVPH1ES4", tracks[0], downloaded=True)
+	library = load_library(database)
+	playlist = merge_playlist_scan(library, "611N3KSs459UD5IVPH1ES4", "Mix", list(reversed(rows)))
+	assert library_status(library, tmp_path, "mp3")["totals"]["downloaded"] == 1
+	found = next(track for track in playlist["tracks"] if track["sp_id"] == "first")
+	assert library_track_path(found, tmp_path, "mp3") == path

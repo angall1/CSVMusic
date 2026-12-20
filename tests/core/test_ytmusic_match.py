@@ -161,14 +161,14 @@ def test_requested_single_version_does_not_choose_extended_version():
 	assert ytmusic_match._score(track, single) > ytmusic_match._score(track, extended)
 
 
-def test_translated_catalog_title_uses_exact_duration_as_confidence_evidence():
+def test_translated_catalog_title_requires_manual_confirmation():
 	track = {"title": "上を向いて歩こう", "artists": "坂本九", "duration_ms": 185000}
 	candidate = {
 		"title": "Sukiyaki", "author": "Kyu Sakamoto", "duration_seconds": 185,
 		"source": "music",
 	}
 
-	assert ytmusic_match._score(track, candidate) >= ytmusic_match.CONFIDENCE_MIN
+	assert ytmusic_match._score(track, candidate) < ytmusic_match.CONFIDENCE_MIN
 
 
 def test_translated_title_floor_rejects_duration_mismatch():
@@ -179,3 +179,24 @@ def test_translated_title_floor_rejects_duration_mismatch():
 	}
 
 	assert ytmusic_match._score(track, candidate) < ytmusic_match.CONFIDENCE_MIN
+
+
+def test_remaster_and_same_artist_cannot_make_a_different_song_confident():
+	track = {"title": "C Moon - 2018 Remaster", "artists": "Wings", "duration_ms": 260000}
+	wrong = {"title": "Daytime Nightime Suffering (2022 Remaster)", "author": "Wings - Topic", "duration_seconds": 260, "source": "music"}
+	right = {"title": "C Moon (2022 Remaster)", "author": "Wings", "duration_seconds": 260, "source": "music"}
+	assert not ytmusic_match.title_matches(track, wrong)
+	assert ytmusic_match._score(track, wrong) < ytmusic_match.CONFIDENCE_MIN
+	assert ytmusic_match.title_matches(track, right)
+	assert ytmusic_match._score(track, right) >= ytmusic_match.CONFIDENCE_MIN
+
+
+def test_short_song_titles_require_all_identity_words():
+	for title in ("Moon River", "C Blues", "Remaster"):
+		assert not ytmusic_match.title_matches({"title": "C Moon - 2018 Remaster"}, {"title": title})
+	assert ytmusic_match.title_matches({"title": "1999"}, {"title": "1999 (Remastered)"})
+	assert ytmusic_match.title_matches({"title": "Live and Let Die"}, {"title": "Live and Let Die (2018 Remaster)"})
+
+
+def test_queries_include_title_without_remaster_year():
+	assert "c moon wings" in [query.casefold() for query in ytmusic_match._query_variants({"title": "C Moon - 2018 Remaster", "artists": "Wings"})]

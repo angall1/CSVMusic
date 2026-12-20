@@ -2167,7 +2167,7 @@ class MainWindow(QMainWindow):
 		self.cb_readability_mode.setChecked(bool(cfg.get("readability_mode", False)))
 		del block_readability
 		block_force = QSignalBlocker(self.cb_force_download)
-		self.cb_force_download.setChecked(bool(cfg.get("force_download_mode", False)))
+		self.cb_force_download.setChecked(bool(cfg.get("force_download_mode", True)))
 		del block_force
 		block_opus = QSignalBlocker(self.cb_opus_output)
 		self.cb_opus_output.setChecked(bool(cfg.get("opus_output_enabled", False)))

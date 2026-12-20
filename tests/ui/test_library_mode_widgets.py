@@ -58,7 +58,7 @@ def test_text_status_keeps_right_alignment() -> None:
 	assert app is not None
 
 
-def test_download_all_only_returns_missing_files(tmp_path) -> None:
+def test_download_all_includes_missing_and_queued_but_skips_completed_files(tmp_path) -> None:
 	existing = tmp_path / "already-there.mp3"
 	existing.write_bytes(b"audio")
 	tracks = [
@@ -66,6 +66,10 @@ def test_download_all_only_returns_missing_files(tmp_path) -> None:
 			"title": "Existing", "artists": "Artist", "downloaded_path": str(existing),
 			"force_redownload": True, "_previous_audio_processing_signature": "old",
 			"_previous_prefix_numbered": False,
+		},
+		{
+			"title": "Completed", "downloaded_path": str(existing),
+			"_previous_audio_processing_signature": "old", "_previous_prefix_numbered": False,
 		},
 		{
 			"title": "Missing", "artists": "Artist", "playlist": "List",
@@ -78,7 +82,7 @@ def test_download_all_only_returns_missing_files(tmp_path) -> None:
 		prefix_numbers=True, missing_only=True,
 	)
 
-	assert [track["title"] for track in pending] == ["Missing"]
+	assert [track["title"] for track in pending] == ["Existing", "Missing"]
 
 
 def test_normal_download_keeps_explicit_replacements(tmp_path) -> None:
@@ -203,3 +207,24 @@ def test_empty_or_disabled_playlist_does_not_report_downloaded(monkeypatch, trac
 		_open_settings=lambda **kwargs: pytest.fail("Do not ask for download settings before a successful scan"))
 	library_mode.LibraryModeDialog._start_download(dialog)
 	assert messages == [expected]
+
+@pytest.mark.parametrize("already_added, scanning", [(False, False), (True, False), (False, True)])
+def test_added_playlist_scans_automatically_without_rescanning_duplicates(already_added, scanning):
+	from types import SimpleNamespace
+	from unittest.mock import Mock
+	from csvmusic.core.library import new_library, add_playlist_urls
+	from csvmusic.ui.library_mode import LibraryModeDialog
+	url = "https://open.spotify.com/playlist/611N3KSs459UD5IVPH1ES4"
+	library = new_library()
+	if already_added:
+		add_playlist_urls(library, [url])
+	dialog = SimpleNamespace(library=library, urls_input=SimpleNamespace(text=lambda: url, clear=lambda: None),
+		_save=Mock(), _refresh=Mock(), status=Mock(), _begin_scan=Mock(), scan_dialog=object() if scanning else None, scan_queue=[])
+	LibraryModeDialog._add_urls(dialog)
+	if already_added:
+		dialog._begin_scan.assert_not_called()
+	elif scanning:
+		assert dialog.scan_queue == library["playlists"]
+		dialog._begin_scan.assert_not_called()
+	else:
+		dialog._begin_scan.assert_called_once_with(library["playlists"])

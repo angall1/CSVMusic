@@ -16,11 +16,16 @@ SEARCH_RETRY_SLEEP_S = 0.9
 _PENALTY_TERMS = {"cover","sped","slowed","nightcore","8d","reverb","mashup","karaoke","instrumental","demo","tribute","soundalike"}
 _VERSION_PATTERNS = {
 	"live": r"\blive\b",
+	"mono": r"\bmono\b",
+	"stereo": r"\bstereo\b",
 	"acoustic": r"\bacoustic\b",
 	"extended": r"\bextended\b|\blong version\b",
-	"remix": r"\bremix(?:ed)?\b|\bmix\b",
+	"remix": r"\bremix(?:ed)?\b|\bmix\b|\bnew york vocal\b",
 	"edit": r"\bedit\b|\bradio version\b",
 	"single": r"\bsingle version\b|\boriginal single\b|\bu\.?s\.? single\b",
+	"dub": r"\bdub\b",
+	"rerecorded": r"\bre[ -]?record(?:ed|ing)\b",
+	"twelve_inch": r"\b12[\"″]\s*(?:version|mix)\b",
 	"remaster": r"\bremaster(?:ed)?\b",
 	"album": r"\balbum version\b",
 }
@@ -32,6 +37,7 @@ def _norm_text(s: str) -> str:
 
 def _toks(s: str) -> set:
 	text = _norm_text(s)
+	text = "".join(ch for ch in unicodedata.normalize("NFKD", text) if not unicodedata.combining(ch))
 	return {tok for tok in re.findall(r"\w+", text, flags=re.UNICODE) if any(ch.isalnum() for ch in tok)}
 
 def _candidate_artist_text(cand: Dict) -> str:
@@ -53,7 +59,13 @@ def _candidate_album_text(cand: Dict) -> str:
 def _candidate_version_markers(cand: Dict) -> Set[str]:
 	# YouTube Music may hide a version in the song title while exposing it in
 	# the album, such as a clean song title attached to the album "Live Evil".
-	return _version_markers(" ".join((str(cand.get("title") or ""), _candidate_album_text(cand))))
+	title_markers = _version_markers(str(cand.get("title") or ""))
+	album = _candidate_album_text(cand)
+	album_markers = _version_markers(album)
+	# An ordinary album name such as "The Mix-Up" is not remix evidence.
+	if not re.search(r"\bremix(?:es|ed)?\b", album, flags=re.I):
+		album_markers.discard("remix")
+	return title_markers | album_markers
 
 def _artist_names(artists) -> List[str]:
 	names: List[str] = []
@@ -80,6 +92,56 @@ def _result_author(result: Dict, artists) -> str:
 def _overlap_ratio(needle: set, haystack: set) -> float:
 	return len(needle & haystack) / max(1, len(needle))
 
+
+def _identity_title(title: str) -> str:
+	"""Remove release labels without deleting ordinary words from song names."""
+	qualifier = r"(?:\d{4}\s+)?(?:remaster(?:ed)?|live|acoustic|extended|radio edit|single version|album version|\d{1,2}[\"″”]\s*(?:mix|version|edit)|original(?: mix| version)?|rerecorded|re-recorded|mono(?: mix| version)?|stereo(?: mix| version)?|official (?:audio|video)|lyrics?)(?:\b.*)?"
+	text = _norm_text(title)
+	# Guest credits belong to artist identity, not the song's title identity.
+	text = re.sub(r"[\(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s+[^\)\]]*[\)\]]", " ", text)
+	text = re.sub(r"\s+(?:feat\.?|ft\.?|featuring)\s+.+$", "", text)
+	text = re.sub(r"[\(\[]([^\)\]]*)[\)\]]", lambda m: " " if re.fullmatch(qualifier, m[1].strip()) else m[0], text)
+	text = re.sub(r"\s+[-–—]\s+" + qualifier + r"$", "", text)
+	if len(_toks(text)) >= 3:
+		text = re.sub(r"\s+(?:live|acoustic|(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?)$", "", text)
+	return text.strip()
+
+
+def title_matches(track: Dict, cand: Dict) -> bool:
+	"""Require song-title evidence before any automatic download."""
+	wanted = _toks(_identity_title(track.get("title") or ""))
+	actual = _toks(_identity_title(cand.get("title") or ""))
+	stopwords = {"the", "a", "an", "and", "of", "to", "in"}
+	wanted = wanted - stopwords or wanted
+	actual = actual - stopwords or actual
+	if not wanted or not actual:
+		return False
+	return _overlap_ratio(wanted, actual) >= (1.0 if len(wanted) <= 2 else 0.8)
+
+
+
+def artist_matches(track: Dict, cand: Dict) -> bool:
+	"""Artist evidence is mandatory; a title or an official badge is insufficient."""
+	wanted_raw = _toks(track.get("artists") or "")
+	actual_raw = _toks(_candidate_artist_text(cand))
+	wanted = wanted_raw - {"the", "and"} or wanted_raw
+	actual = actual_raw - {"the", "and", "topic", "official", "vevo"} or actual_raw
+	if not wanted or not actual:
+		return False
+	# Reject impersonating catalog artists such as "The Clash Tribute Band".
+	if (actual & {"tribute", "karaoke", "soundalike"}) - wanted:
+		return False
+	# A guest listed in an explicit feature credit may be absent from the
+	# catalog's artist field. Require primary artist evidence as well, so a
+	# cover channel cannot gain identity just by mentioning the original.
+	if wanted & actual:
+		credits = re.findall(r"(?:\(|\[|\s)(?:feat\.?|ft\.?|featuring|with)\s+([^\)\]]+)", str(cand.get("title") or ""), flags=re.I)
+		actual |= _toks(" ".join(credits)) - {"the", "and"}
+	return _overlap_ratio(wanted, actual) >= 0.8
+
+
+def identity_matches(track: Dict, cand: Dict) -> bool:
+	return title_matches(track, cand) and artist_matches(track, cand)
 
 def _contains_non_latin_letters(value: str) -> bool:
 	for char in value or "":
@@ -131,13 +193,15 @@ def _duration_within_tolerance(track: Dict, cand: Dict) -> bool:
 def _score(track: Dict, cand: Dict) -> float:
 	# Score title and artist separately so "tribute to ARTIST" in the title
 	# does not masquerade as an actual artist match.
-	track_title_tokens = _toks(track.get("title",""))
+	track_title_tokens = _toks(_identity_title(track.get("title","")))
 	track_artist_tokens = _toks(track.get("artists",""))
 	cand_title = cand.get("title") or ""
 	cand_art = _candidate_artist_text(cand)
-	cand_title_tokens = _toks(cand_title)
+	cand_title_tokens = _toks(_identity_title(cand_title))
 	cand_artist_tokens = _toks(cand_art)
 	title_overlap = _overlap_ratio(track_title_tokens, cand_title_tokens)
+	# Extra title words can indicate another recording, not harmless release text.
+	title_overlap *= 0.5 + 0.5 * min(1.0, len(track_title_tokens) / max(1, len(cand_title_tokens)))
 	artist_overlap = _overlap_ratio(track_artist_tokens, cand_artist_tokens)
 
 	# duration (CSV may not have; cand might)
@@ -171,38 +235,33 @@ def _score(track: Dict, cand: Dict) -> float:
 	for t in _PENALTY_TERMS:
 		if t in titleblob:
 			p_pen += 0.10
+	version_penalty = 0.0
 	if requested_versions:
 		for marker in requested_versions - candidate_versions:
-			p_pen += 0.08 if marker == "remaster" else 0.34
+			version_penalty += 0.02 if marker == "remaster" else 0.10
 		for marker in candidate_versions - requested_versions:
-			p_pen += 0.03 if marker == "remaster" else 0.26
+			version_penalty += 0.03 if marker == "remaster" else 0.14
 	else:
 		# Prefer the ordinary studio/catalog version when Spotify did not ask
 		# for a particular variant. Remasters are usually equivalent releases.
-		p_pen += 0.30 * len(candidate_versions - {"remaster"})
+		version_penalty += 0.14 * len(candidate_versions - {"remaster"})
+	# Versions are preferences, never a substitute for title and artist identity.
+	p_pen += min(version_penalty, 0.18)
 	if artist_overlap == 0.0:
 		for t in _CAST_PENALTY_TERMS:
 			if t in titleblob:
 				p_pen += 0.18
 	if "tribute" in titleblob and artist_overlap < 0.5:
 		p_pen += 0.25
-	version_boost = 0.14 if requested_versions and requested_versions == candidate_versions else 0.0
+	version_boost = (0.14 if requested_versions - {"remaster"} else 0.02) if requested_versions and requested_versions == candidate_versions else 0.0
 	total = max(0.0, d_score * 0.35 + title_overlap * 0.35 + artist_overlap * 0.25 + ch_boost + version_boost - p_pen)
-	# YouTube Music frequently returns an official translated title for Japanese
-	# and other non-Latin catalog entries. Exact duration, a catalog-song result,
-	# and compatible version markers are stronger evidence than token overlap in
-	# that case, because the two titles may legitimately share no characters.
-	translated_catalog_match = (
-		_contains_non_latin_letters(track.get("title") or "")
-		and cand.get("source") == "music"
-		and sp_s > 0
-		and yt_s > 0
-		and abs(sp_s - yt_s) <= 3
-		and requested_versions == candidate_versions
-		and not any(term in titleblob for term in _PENALTY_TERMS)
-	)
-	if translated_catalog_match:
-		total = max(total, 0.68)
+	# Duration and artist alone cannot prove translated titles are the same song.
+	# Keep these results available for manual selection, but never auto-accept.
+	if not identity_matches(track, cand):
+		total = min(total, 0.39)
+	if cand.get("source") == "videos" and sp_s <= 0 and 0 < yt_s <= SHORT_TRACK_MAX_SECONDS:
+		# Without a reference duration, a short promotional clip is not a safe replacement.
+		total = min(total, 0.39)
 	return min(total, 0.99)
 
 def _clean_title_artist(title: str, artists: str) -> str:
@@ -235,7 +294,7 @@ def _query_variants(track: Dict) -> List[str]:
 	isrc = track.get("isrc")
 
 	base_title = title
-	clean_title = _strip_noise(base_title)
+	clean_title = _strip_noise(_identity_title(base_title))
 	base = _clean_title_artist(base_title, artists)
 	clean = _clean_title_artist(clean_title, artists)
 
@@ -321,23 +380,32 @@ def _rank_candidates(
 			seen_vids.add(vid)
 			all_cands.append(cand)
 
+	if enforce_duration:
+		within_duration = [cand for cand in all_cands if _duration_within_tolerance(track, cand)]
+		has_confident_identity = any(identity_matches(track, cand) and _score(track, cand) >= CONFIDENCE_MIN for cand in within_duration)
+		version_requested = bool(_version_markers(track.get("title") or "") - {"remaster"})
+		if has_confident_identity or not version_requested:
+			all_cands = within_duration
+		else:
+			# An edit/extended/mono request may have a different duration from
+			# the available recording. Retain identity-matching alternatives.
+			all_cands = [cand for cand in all_cands if _duration_within_tolerance(track, cand) or identity_matches(track, cand)]
+
 	scored: List[Dict] = []
 	for cand in all_cands:
-		if enforce_duration and not _duration_within_tolerance(track, cand):
-			continue
 		s = _score(track, cand)
 		item = dict(cand)
 		item["score"] = s
 		item["version_markers"] = sorted(_candidate_version_markers(cand))
 		scored.append(item)
 
-	def priority(candidate: Dict) -> tuple[int, int, float, int]:
+	def priority(candidate: Dict) -> tuple[int, int, int, float, int]:
 		score = float(candidate.get("score", 0.0) or 0.0)
 		is_music = 1 if candidate.get("source") == "music" else 0
 		# Prefer a confidently matching YouTube Music song over a regular
 		# YouTube video. Below the confidence threshold, relevance still wins
 		# so a poor music result cannot displace a usable video fallback.
-		return (1 if score >= CONFIDENCE_MIN else 0, is_music if score >= CONFIDENCE_MIN else 0, score, is_music)
+		return (int(identity_matches(track, candidate)), 1 if score >= CONFIDENCE_MIN else 0, is_music if score >= CONFIDENCE_MIN else 0, score, is_music)
 
 	return sorted(scored, key=priority, reverse=True)
 
@@ -360,7 +428,7 @@ def find_best(yt: YTMusic, track: Dict) -> Tuple[Optional[Dict], float, List[Dic
 	if not options:
 		return None, 0.0, []
 	best = options[0]
-	return (best if best["score"] >= CONFIDENCE_MIN else None, best["score"], options)
+	return (best if best["score"] >= CONFIDENCE_MIN and identity_matches(track, best) else None, best["score"], options)
 
 def more_candidates(track: Dict, exclude_ids: Set[str] | None = None, limit: int = ALT_SEARCH_LIMIT, source_mode: SearchSource = "all") -> List[Dict]:
 	exclude = set(exclude_ids or [])
@@ -371,7 +439,7 @@ def more_candidates(track: Dict, exclude_ids: Set[str] | None = None, limit: int
 	visible = [opt for opt in options if opt.get("videoId") not in exclude]
 	# Keep score order within each source, but make the manual browser's source
 	# order predictable: YouTube Music first, regular YouTube second.
-	return sorted(visible, key=lambda opt: 0 if opt.get("source") == "music" else 1)
+	return sorted(visible, key=lambda opt: (0 if identity_matches(track, opt) else 1, 0 if opt.get("source") == "music" else 1))
 
 def batch_match(tracks: List[Dict]) -> List[Dict]:
 	"""

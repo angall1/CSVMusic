@@ -12,7 +12,7 @@ from ytmusicapi import YTMusic
 from csvmusic.core.csv_import import load_csv, tracks_from_csv
 from csvmusic.core.url_import import fetch_music_url
 from csvmusic.core.log import log
-from csvmusic.core.ytmusic_match import find_best, more_candidates, RATE_LIMIT_S, CONFIDENCE_MIN
+from csvmusic.core.ytmusic_match import find_best, more_candidates, title_matches, RATE_LIMIT_S, CONFIDENCE_MIN
 from csvmusic.core.downloader import (
 	download_m4a, download_mp3, download_opus, tag_file, yt_thumbnail_bytes, cover_art_url_bytes, write_m3u, sanitize_name,
 	youtube_batch_mitigation, build_ytdlp_mitigation_args, detect_youtube_risk,
@@ -21,7 +21,7 @@ from csvmusic.core.downloader import (
 from csvmusic.core.paths import ytdlp_path as _resolve_ytdlp, INTERNAL_YTDLP
 from csvmusic.core.subprocess_env import subprocess_kwargs
 from csvmusic.core.update_check import UpdateInfo, fetch_available_update
-from csvmusic.core.track_output import expected_track_path, track_filename_base
+from csvmusic.core.track_output import expected_track_path, track_filename_base, assign_output_names
 from csvmusic.core.library import library_track_path
 
 _FORCE_FALLBACK_MIN_SCORE = 0.45
@@ -299,8 +299,7 @@ class PipelineWorker(QThread):
 	def _force_download_candidates(self, track: Dict, options: List[Dict]) -> List[Dict]:
 		if not options:
 			return []
-		relevant = [opt for opt in options if self._candidate_relevant_to_track(track, opt)]
-		pool = relevant or options
+		pool = [opt for opt in options if title_matches(track, opt) and self._candidate_relevant_to_track(track, opt)]
 		official = [opt for opt in pool if self._is_official_candidate(opt)]
 		standard = [opt for opt in pool if opt not in official]
 
@@ -358,6 +357,7 @@ class PipelineWorker(QThread):
 			else:
 				df = load_csv(self.csv_path)
 				tracks = tracks_from_csv(df, self.playlist)
+			assign_output_names(tracks, self.out_dir, self.fmt)
 			if not tracks:
 				self._save_playlist_files(self.m3u_tracks_override or [])
 				self.sig_done.emit("Playlist files updated. No song downloads needed.", [], [], [])
@@ -446,7 +446,8 @@ class PipelineWorker(QThread):
 
 				if match is None and self.force_download and options:
 					forced_candidates = self._force_download_candidates(t, options)
-					match = forced_candidates[0] if forced_candidates else options[0]
+					match = forced_candidates[0] if forced_candidates else None
+				if match is not None and payload["match"] is None:
 					confidence = float(match.get("score", confidence or 0.0) or 0.0)
 					payload["match"] = match
 					payload["confidence"] = confidence

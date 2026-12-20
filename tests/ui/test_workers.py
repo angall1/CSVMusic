@@ -48,6 +48,7 @@ def test_pipeline_preserves_age_error_and_continues_next_track(monkeypatch, tmp_
 	from csvmusic.core.downloader import AgeRestrictedError, age_restriction_message
 	worker = _pipeline(tmp_path, force_download=True)
 	worker.tracks_override.append(dict(worker.tracks_override[0], title="Next song"))
+	monkeypatch.setattr(worker, "_force_download_candidates", lambda track, options: options)
 	worker.row_indices = [0, 1]
 	results = []
 	calls = []
@@ -276,3 +277,19 @@ def test_batch_and_single_workers_forward_m4a_pns_setting(monkeypatch, tmp_path)
 	)
 	single.run()
 	assert [call.kwargs["disable_aac_pns"] for call in download.call_args_list] == [True, True]
+
+
+def test_force_download_rejects_unrelated_title(monkeypatch, tmp_path):
+	worker = _pipeline(tmp_path, force_download=True)
+	track = worker.tracks_override[0]
+	wrong = {"videoId": "wrong", "title": "Another Song", "author": "Avril Lavigne - Topic", "source": "music", "score": 0.39}
+	assert worker._force_download_candidates(track, [wrong]) == []
+	monkeypatch.setattr(workers, "YTMusic", lambda: object())
+	monkeypatch.setattr(workers, "find_best", lambda *_args: (None, 0.39, [wrong]))
+	monkeypatch.setattr(workers.time, "sleep", lambda *_args: None)
+	monkeypatch.setattr(worker, "_download_with_profile", lambda *_args: pytest.fail("Unrelated song must not download"))
+	results = []
+	worker.sig_track_result.connect(lambda row, result: results.append(result))
+	worker.run()
+	assert results[0]["skipped"]
+	assert not results[0]["downloaded"]

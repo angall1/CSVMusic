@@ -552,7 +552,13 @@ class SpotifyPublicScrapeDialog(QDialog):
 				self.status.setText(f"Rechecking {len(missing)} missing tracks with smaller scroll steps (pass {self.recovery_passes}/2)...")
 				log(f"spotify_public_scrape session={self.session_id} event=recovery pass={self.recovery_passes} missing_positions={missing}")
 				return
-			wall = " Spotify displayed a sign-in wall during the scroll." if result.get("signInWall") else ""
+			wall = (
+				" Spotify requires sign-in to show these tracks. The playlist may be private or Spotify may be restricting public access. "
+				"CSVMusic scans Spotify without signing in, so it cannot read private playlists. "
+				"If you own the playlist, make it public in Spotify, confirm the link shows its songs in a signed-out/private browser window, then rescan. "
+				"If you want to keep it private, export it to CSV using a service that can access your account, then use Add CSV. "
+				"Connecting a YouTube account does not grant access to Spotify playlists."
+			) if result.get("signInWall") else ""
 			metadata_note = f" {len(metadata_gaps)} tracks still have incomplete album metadata." if metadata_gaps else ""
 			self._finish(f"No new public rows appeared. Captured {len(self.tracks)} tracks.{metadata_note}{wall}")
 		elif self.iteration >= self._iteration_safety_limit():

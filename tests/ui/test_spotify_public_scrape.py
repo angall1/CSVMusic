@@ -133,3 +133,20 @@ def test_empty_scan_emits_error_and_stops_watchdog(qt_application):
 	assert results[0]["error"] == "No public rows found"
 	assert not scan.browser_timeout.isActive()
 	scan.dispose()
+
+
+def test_sign_in_wall_explains_private_playlists_and_recovery(qt_application):
+	from csvmusic.ui.spotify_public_scrape import SpotifyPublicScrapeDialog
+	scan = SpotifyPublicScrapeDialog()
+	results = []
+	scan.scrape_finished.connect(results.append)
+	scan.running = True
+	scan.stalled = 39
+	scan.capture_requested_scroll = False
+	scan._capture_finished({"tracks": [], "signInWall": True})
+	message = results[0]["error"]
+	assert "may be private" in message
+	assert "make it public" in message
+	assert "Add CSV" in message
+	assert "YouTube account does not grant access" in message
+	scan.dispose()
