@@ -33,49 +33,34 @@ static void sort_playlists_alphabetically(Itdb_iTunesDB *db)
 	}
 }
 
-static Itdb_Track *find_track(Itdb_iTunesDB *db, const char *title, const char *artist)
+static Itdb_Track *find_track(Itdb_iTunesDB *db, const char *title, const char *artist, const char *version, GHashTable *previous)
 {
+	Itdb_Track *replaceable = NULL;
 	for (GList *node = db->tracks; node; node = node->next) {
 		Itdb_Track *track = node->data;
-		if (g_ascii_strcasecmp(track->title ? track->title : "", title) == 0 &&
-			g_ascii_strcasecmp(track->artist ? track->artist : "", artist) == 0) {
+		if (!track->comment || !g_str_has_prefix(track->comment, "CSVMusic:"))
+			continue;
+		if (strcmp(track->comment + 9, version) == 0)
 			return track;
-		}
-	}
-	return NULL;
-}
-
-static void remove_duplicate_tracks(Itdb_iTunesDB *db, Itdb_Track *keep)
-{
-	GList *node = db->tracks;
-	while (node) {
-		GList *next = node->next;
-		Itdb_Track *candidate = node->data;
-		if (candidate != keep &&
-			g_ascii_strcasecmp(candidate->title ? candidate->title : "", keep->title ? keep->title : "") == 0 &&
-			g_ascii_strcasecmp(candidate->artist ? candidate->artist : "", keep->artist ? keep->artist : "") == 0) {
-			for (GList *playlist_node = db->playlists; playlist_node; playlist_node = playlist_node->next) {
-				Itdb_Playlist *playlist = playlist_node->data;
-				GList *member = g_list_find(playlist->members, candidate);
-				if (!member) {
-					continue;
-				}
-				if (g_list_find(playlist->members, keep)) {
-					itdb_playlist_remove_track(playlist, candidate);
-				} else {
-					member->data = keep;
-				}
+		if (!g_hash_table_contains(previous, track))
+			continue;
+		if (g_ascii_strcasecmp(track->title ? track->title : "", title) != 0 ||
+			g_ascii_strcasecmp(track->artist ? track->artist : "", artist) != 0)
+			continue;
+		/* The destination playlist has already been detached. Preserve any
+		   encoding still referenced by a different playlist. */
+		gboolean shared = FALSE;
+		for (GList *item = db->playlists; item; item = item->next) {
+			Itdb_Playlist *other = item->data;
+			if (other != itdb_playlist_mpl(db) && g_list_find(other->members, track)) {
+				shared = TRUE;
+				break;
 			}
-			gchar *filename = itdb_filename_on_ipod(candidate);
-			if (filename) {
-				g_remove(filename);
-				printf("REMOVED_DUPLICATE\t%s\n", candidate->ipod_path ? candidate->ipod_path : "");
-				g_free(filename);
-			}
-			itdb_track_remove(candidate);
 		}
-		node = next;
+		if (!shared)
+			replaceable = track;
 	}
+	return replaceable;
 }
 
 static int inspect_ipod(const char *mountpoint)
@@ -168,7 +153,10 @@ static int sync_playlist(const char *mountpoint, const char *playlist_name)
 		return 2;
 	}
 	Itdb_Playlist *playlist = NULL;
+	GHashTable *previous = g_hash_table_new(g_direct_hash, g_direct_equal);
 	while ((playlist = itdb_playlist_by_name(db, (gchar *)playlist_name)) != NULL && playlist != itdb_playlist_mpl(db)) {
+		for (GList *member = playlist->members; member; member = member->next)
+			g_hash_table_add(previous, member->data);
 		itdb_playlist_remove(playlist);
 	}
 	playlist = itdb_playlist_new(playlist_name, FALSE);
@@ -191,13 +179,12 @@ static int sync_playlist(const char *mountpoint, const char *playlist_name)
 			g_strfreev(field);
 			continue;
 		}
-		Itdb_Track *track = find_track(db, field[1], field[2]);
-		gboolean selected_alternative = g_str_has_prefix(field[9], "selected:");
+		Itdb_Track *track = find_track(db, field[1], field[2], field[9], previous);
 		if (track) {
 			guint32 source_size = (guint32)g_ascii_strtoull(field[6], NULL, 10);
 			gchar *identity = g_strdup_printf("CSVMusic:%s", field[9]);
 			gboolean known_different = track->comment && g_str_has_prefix(track->comment, "CSVMusic:") && strcmp(track->comment, identity) != 0;
-			if (selected_alternative && (track->size != source_size || known_different)) {
+			if (track->size != source_size || known_different) {
 				gchar *destination = itdb_filename_on_ipod(track);
 				if (!destination || !itdb_cp(field[0], destination, &error)) {
 					print_error(field[0], error);
@@ -258,14 +245,12 @@ static int sync_playlist(const char *mountpoint, const char *playlist_name)
 			}
 			added++;
 		}
-		if (selected_alternative) {
-			remove_duplicate_tracks(db, track);
-		}
 		itdb_playlist_add_track(playlist, track, -1);
 		printf("TRACK\t%s\t%s\n", track->artist ? track->artist : "", track->title ? track->title : "");
 		g_strfreev(field);
 	}
 	free(line);
+	g_hash_table_destroy(previous);
 
 	if (failed) {
 		fprintf(stderr, "Aborting database write because %u track(s) failed\n", failed);
@@ -288,7 +273,7 @@ int main(int argc, char **argv)
 	if (argc == 3 && strcmp(argv[1], "inspect") == 0) {
 		return inspect_ipod(argv[2]);
 	}
-	if (argc == 4 && strcmp(argv[1], "sync") == 0) {
+	if (argc == 4 && (strcmp(argv[1], "sync") == 0 || strcmp(argv[1], "sync-versioned") == 0)) {
 		return sync_playlist(argv[2], argv[3]);
 	}
 	if (argc == 4 && strcmp(argv[1], "delete") == 0) {

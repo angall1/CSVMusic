@@ -4,6 +4,7 @@ import pathlib
 import sqlite3
 from functools import partial
 from typing import List, Tuple
+from csvmusic.ui.ipod_profiles import model_picker, suggest_bitrate
 from PySide6.QtWidgets import (
 	QMainWindow, QWidget, QFileDialog, QMessageBox,
 	QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
@@ -965,14 +966,17 @@ class MainWindow(QMainWindow):
 		legacy_layout = QVBoxLayout(legacy_section)
 		legacy_layout.setContentsMargins(self._px(12), self._px(10), self._px(12), self._px(10))
 		legacy_layout.setSpacing(self._px(8))
-		legacy_heading = QLabel("Legacy iPod")
+		legacy_heading = QLabel("iPod settings")
 		legacy_heading.setFont(QFont(retro_font_family, default_pt + 3, QFont.Bold))
 		legacy_layout.addWidget(legacy_heading)
-		self.cb_legacy_ipod_mode = QCheckBox("Legacy iPod mode")
+		self.cb_legacy_ipod_mode = QCheckBox("iPod compatibility mode")
 		self.cb_legacy_ipod_mode.setFont(QFont(retro_font_family, default_pt + 1, QFont.Bold))
 		self.cb_legacy_ipod_mode.toggled.connect(self.on_toggle_legacy_ipod_mode)
 		legacy_layout.addWidget(self.cb_legacy_ipod_mode)
-		legacy_note = QLabel("Applies older-device-friendly MP3 defaults and safer artwork handling for classic iPods and similar players.")
+		self.ipod_model = model_picker()
+		legacy_layout.addWidget(self.ipod_model)
+		self.ipod_model.currentIndexChanged.connect(self._ipod_model_changed)
+		legacy_note = QLabel("Choose a model for artwork sizing and an adjustable MP3 bitrate. AAC is unchanged.")
 		legacy_note.setWordWrap(True)
 		legacy_note.setFont(QFont(retro_font_family, default_pt))
 		legacy_layout.addWidget(legacy_note)
@@ -989,6 +993,7 @@ class MainWindow(QMainWindow):
 		legacy_layout.addWidget(self.combo_legacy_mp3_mode)
 		lbl_legacy_art = QLabel("Album art")
 		lbl_legacy_art.setFont(QFont(retro_font_family, default_pt + 2, QFont.Bold))
+		self.legacy_art_label = lbl_legacy_art
 		legacy_layout.addWidget(lbl_legacy_art)
 		self.combo_legacy_cover_art = QComboBox()
 		self.combo_legacy_cover_art.setFont(QFont(retro_font_family, default_pt + 1))
@@ -998,7 +1003,7 @@ class MainWindow(QMainWindow):
 		self.combo_legacy_cover_art.addItem("Disable embedded art", "off")
 		self.combo_legacy_cover_art.currentIndexChanged.connect(lambda _=None: self._persist_settings())
 		legacy_layout.addWidget(self.combo_legacy_cover_art)
-		legacy_tip = QLabel("If an iPod freezes on some songs, try CBR 192 kbps and Small 300x300 artwork first.")
+		legacy_tip = QLabel("Choose custom settings to set the artwork size manually.")
 		legacy_tip.setWordWrap(True)
 		legacy_tip.setFont(QFont(retro_font_family, default_pt))
 		legacy_layout.addWidget(legacy_tip)
@@ -1483,13 +1488,23 @@ class MainWindow(QMainWindow):
 		enabled = bool(self.cb_legacy_ipod_mode.isChecked())
 		return {
 			"enabled": enabled,
+			"model": self.ipod_model.currentData(),
 			"mp3_mode": self.combo_legacy_mp3_mode.currentData() or "vbr",
 			"cover_art_mode": self.combo_legacy_cover_art.currentData() or "standard",
 		}
 
+	def _ipod_model_changed(self, _index: int) -> None:
+		suggest_bitrate(self.ipod_model, self.combo_legacy_mp3_mode)
+		self._set_legacy_controls_enabled(self.cb_legacy_ipod_mode.isChecked())
+		self._persist_settings()
+
 	def _set_legacy_controls_enabled(self, enabled: bool) -> None:
 		self.combo_legacy_mp3_mode.setEnabled(enabled)
-		self.combo_legacy_cover_art.setEnabled(enabled)
+		self.ipod_model.setVisible(enabled)
+		custom = self.ipod_model.currentData() == "custom"
+		self.combo_legacy_cover_art.setVisible(custom or not enabled)
+		self.combo_legacy_cover_art.setEnabled(enabled and custom)
+		self.legacy_art_label.setVisible(custom or not enabled)
 
 	def on_toggle_legacy_ipod_mode(self, checked: bool) -> None:
 		self._set_legacy_controls_enabled(bool(checked))
@@ -2111,6 +2126,7 @@ class MainWindow(QMainWindow):
 			"force_download_mode": self.cb_force_download.isChecked(),
 			"opus_output_enabled": self.cb_opus_output.isChecked(),
 			"legacy_ipod_mode": self.cb_legacy_ipod_mode.isChecked(),
+			"legacy_ipod_model": self.ipod_model.currentData(),
 			"legacy_mp3_mode": self.combo_legacy_mp3_mode.currentData(),
 			"legacy_cover_art_mode": self.combo_legacy_cover_art.currentData(),
 			"format": "m4a" if self.rb_m4a.isChecked() else "mp3",
@@ -2177,6 +2193,8 @@ class MainWindow(QMainWindow):
 		block_legacy = QSignalBlocker(self.cb_legacy_ipod_mode)
 		self.cb_legacy_ipod_mode.setChecked(bool(cfg.get("legacy_ipod_mode", False)))
 		del block_legacy
+		with QSignalBlocker(self.ipod_model):
+			self.ipod_model.setCurrentIndex(max(0, self.ipod_model.findData(cfg.get("legacy_ipod_model"))))
 		legacy_mp3_mode = str(cfg.get("legacy_mp3_mode") or "vbr")
 		legacy_cover_mode = str(cfg.get("legacy_cover_art_mode") or "standard")
 		for idx in range(self.combo_legacy_mp3_mode.count()):

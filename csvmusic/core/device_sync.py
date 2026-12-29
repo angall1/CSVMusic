@@ -1,4 +1,5 @@
 # tabs only
+import hashlib
 import ctypes
 from ctypes import wintypes
 import datetime
@@ -143,12 +144,36 @@ def _ready_playlists(library: dict) -> tuple[list[tuple[dict, list[tuple[dict, p
 	return ready, skipped
 
 
+def _file_digest(path: pathlib.Path) -> str:
+	with path.open("rb") as source:
+		digest = hashlib.sha256()
+		for block in iter(lambda: source.read(1024 * 1024), b""):
+			digest.update(block)
+		return digest.hexdigest()
+
+
+def _file_version(track: dict, path: pathlib.Path) -> str:
+	# Keep the original selection prefix for older readers.
+	return f"{_ipod_track_identity(track)}:sha256:{_file_digest(path)}"
+
+
+def local_playlist_versions(library: dict, catalog: list[DevicePlaylist]) -> dict[str, tuple[str, ...]]:
+	"""Run in the device scan worker. Only read files for playlists already present."""
+	from copy import deepcopy
+	names = {entry.name.casefold() for entry in catalog}
+	ready, _ = _ready_playlists(deepcopy(library))
+	return {
+		str(playlist.get("name") or "Playlist").casefold(): tuple(_file_version(track, path) for track, path in tracks)
+		for playlist, tracks in ready if str(playlist.get("name") or "Playlist").casefold() in names
+	}
+
+
 def _copy_verified(source: pathlib.Path, destination: pathlib.Path) -> bool:
 	destination.parent.mkdir(parents=True, exist_ok=True)
-	if destination.is_file() and destination.stat().st_size == source.stat().st_size:
+	if destination.is_file() and destination.stat().st_size == source.stat().st_size and _file_digest(destination) == _file_digest(source):
 		return False
 	shutil.copy2(source, destination)
-	if destination.stat().st_size != source.stat().st_size:
+	if destination.stat().st_size != source.stat().st_size or _file_digest(destination) != _file_digest(source):
 		raise OSError(f"Copied file did not verify: {destination}")
 	return True
 
@@ -173,6 +198,7 @@ def sync_mass_storage(device: PortableDevice, library: dict, progress: ProgressC
 				copied += 1
 			else:
 				reused += 1
+			entries.append("#CSVMUSIC:" + _file_version(track, source).replace("\n", " ").replace("\r", " "))
 			entries.append(f"../{folder_name}/{source.name}")
 			completed += 1
 			progress(completed, total, f"{name}: {track.get('artists', '')} - {track.get('title', '')}")
@@ -246,7 +272,7 @@ def _manifest(playlists: list[tuple[dict, list[tuple[dict, pathlib.Path]]]], sel
 				_ipod_helper_path(path), tag("title", track.get("title")), tag("artist", track.get("artists")),
 				tag("album", track.get("album")), index, round(float(getattr(info, "length", 0)) * 1000),
 				path.stat().st_size, round(float(getattr(info, "bitrate", 0)) / 1000), int(getattr(info, "sample_rate", 0)),
-				_ipod_track_identity(track),
+				_file_version(track, path),
 			)
 			rows.append("\t".join(str(value) for value in fields))
 	return (("\n".join(rows) + "\n") if rows else "").encode("utf-8")
@@ -279,13 +305,15 @@ def _device_identity_matches(track: dict, device_identity: str) -> bool:
 	)
 
 
-def device_playlist_state(playlist: dict, device_playlist: DevicePlaylist | None) -> str:
+def device_playlist_state(playlist: dict, device_playlist: DevicePlaylist | None, versions: tuple[str, ...] | None = None) -> str:
 	"""Classify a library playlist against an inspected device playlist."""
 	tracks = [track for track in playlist.get("tracks", []) if track.get("enabled", True)]
 	if device_playlist is None:
 		return "NEW"
 	if device_playlist.track_count != len(tracks):
 		return "CHANGED"
+	if versions is not None:
+		return "CURRENT" if versions == device_playlist.track_identities else "CHANGED"
 	if device_playlist.track_identities:
 		if len(device_playlist.track_identities) != len(tracks):
 			return "CHANGED"
@@ -343,7 +371,8 @@ def list_device_playlists(device: PortableDevice, status: StatusCallback | None 
 			name_line = next((line for line in lines if line.startswith("#PLAYLIST:")), "")
 			name = name_line.removeprefix("#PLAYLIST:").strip() or path.stem
 			count = sum(1 for line in lines if line.strip() and not line.startswith("#"))
-			result.append(DevicePlaylist(name, count))
+			versions = tuple(line.removeprefix("#CSVMUSIC:") for line in lines if line.startswith("#CSVMUSIC:"))
+			result.append(DevicePlaylist(name, count, versions))
 		return result
 	available, reason = ipod_sync_available()
 	if not available:
@@ -427,7 +456,7 @@ def sync_ipod_classic(device: PortableDevice, library: dict, progress: ProgressC
 	for playlist, tracks in ready:
 		name = str(playlist.get("name") or "Playlist")
 		progress(done, total, f"Preparing {name}...")
-		_run_ipod_helper(["sync", _ipod_helper_path(stage), name], input_data=_manifest(ready, playlist))
+		_run_ipod_helper(["sync-versioned", _ipod_helper_path(stage), name], input_data=_manifest(ready, playlist))
 		done += len(tracks)
 		progress(done, total, f"Prepared {name}")
 	new_files = [path for path in stage_music.rglob("*") if path.is_file() and path.stat().st_size > 0]
@@ -440,11 +469,6 @@ def sync_ipod_classic(device: PortableDevice, library: dict, progress: ProgressC
 		destination = device.root / relative
 		_copy_verified(source, destination)
 		progress(total + index, total + len(new_files), f"Copying new iPod media {index}/{len(additions)}")
-	database_source = control / "iTunes" / "iTunesDB"
-	database_destination = device.root / "iPod_Control" / "iTunes" / "iTunesDB"
-	shutil.copy2(database_source, database_destination)
-	if database_destination.read_bytes() != database_source.read_bytes():
-		raise OSError("The updated iPod database did not verify after copying.")
 	for index, source in enumerate(replacements, start=1):
 		relative = source.relative_to(stage)
 		destination = device.root / relative
@@ -452,12 +476,17 @@ def sync_ipod_classic(device: PortableDevice, library: dict, progress: ProgressC
 		media_backup.parent.mkdir(parents=True, exist_ok=True)
 		shutil.copy2(destination, media_backup)
 		shutil.copy2(source, destination)
-		if destination.stat().st_size != source.stat().st_size:
+		if destination.stat().st_size != source.stat().st_size or _file_digest(destination) != _file_digest(source):
 			raise OSError(f"Replacement iPod media did not verify: {destination}")
 		progress(
 			total + len(additions) + index, total + len(new_files),
-			f"Applying selected alternative {index}/{len(replacements)}",
+			f"Updating iPod audio {index}/{len(replacements)}",
 		)
+	database_source = control / "iTunes" / "iTunesDB"
+	database_destination = device.root / "iPod_Control" / "iTunes" / "iTunesDB"
+	shutil.copy2(database_source, database_destination)
+	if database_destination.read_bytes() != database_source.read_bytes():
+		raise OSError("The updated iPod database did not verify after copying.")
 	for relative in removed_media:
 		destination = device.root / relative
 		if not destination.is_file():

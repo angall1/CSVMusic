@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 
 from csvmusic.core.device_sync import (
 	PortableDevice, SyncResult, delete_device_playlist, discover_devices, eject_device, ipod_sync_available,
-	device_playlist_state, list_device_playlists, sync_device,
+	device_playlist_state, list_device_playlists, local_playlist_versions, sync_device,
 )
 from csvmusic.core.log import log
 from csvmusic.core.library import library_track_path
@@ -41,6 +41,8 @@ class DeviceSyncWorker(QThread):
 
 
 class DevicePlaylistReadWorker(QThread):
+	library: dict | None = None
+	versions: dict | None = None
 	status = Signal(str)
 	completed = Signal(object)
 	failed = Signal(str)
@@ -51,7 +53,11 @@ class DevicePlaylistReadWorker(QThread):
 
 	def run(self) -> None:
 		try:
-			self.completed.emit(list_device_playlists(self.device, self.status.emit))
+			catalog = list_device_playlists(self.device, self.status.emit)
+			if self.device.kind in ("ipod_classic", "mass_storage") and self.library:
+				self.status.emit("Checking local audio versions…")
+				self.versions = local_playlist_versions(self.library, catalog)
+			self.completed.emit(catalog)
 		except Exception as exc:
 			log(f"device playlist read failed device={self.device.root} error={exc}")
 			self.failed.emit(str(exc))
@@ -192,6 +198,11 @@ class DeviceSyncDialog(QDialog):
 		buttons.addWidget(self.close_button)
 		layout.addLayout(buttons)
 
+	def _show_playlist_cover(self, playlist: dict, icon: QLabel) -> None:
+		request = getattr(self.parent(), "_request_playlist_cover", None)
+		if request:
+			request(playlist, icon)
+
 	def _populate_library_playlists(self, device_playlists: dict[str, object] | None) -> None:
 		self.library_playlist_list.clear()
 		rows = []
@@ -222,7 +233,8 @@ class DeviceSyncDialog(QDialog):
 			elif incomplete:
 				state = "NOT DOWNLOADED"
 			else:
-				state = device_playlist_state(playlist, device_playlist)
+				versions = getattr(self.playlist_worker, "versions", None) or {}
+				state = device_playlist_state(playlist, device_playlist, versions.get(name.casefold()))
 			rows.append((0 if state in ("NEW", "CHANGED", "NOT DOWNLOADED") else 1, name.casefold(), index, playlist, tracks, state, device_count))
 		for _priority, _sort_name, index, playlist, tracks, state, device_count in sorted(rows):
 			queued = sum(1 for track in tracks if track.get("force_redownload"))
@@ -249,6 +261,7 @@ class DeviceSyncDialog(QDialog):
 			icon.setFixedSize(32, 32)
 			icon.setFont(QFont("Comic Sans MS", 14, QFont.Bold))
 			icon.setStyleSheet("background: #606060; color: white; border: 1px inset #404040;")
+			self._show_playlist_cover(playlist, icon)
 			name_label = QLabel(str(playlist.get("name") or "Playlist"))
 			name_label.setFont(QFont("Comic Sans MS", 10, QFont.Bold))
 			name_label.setWordWrap(True)
@@ -361,6 +374,7 @@ class DeviceSyncDialog(QDialog):
 		self.device_scan_busy = True
 		self._device_scan_status("Connecting to the player and locating its playlist database...")
 		self.playlist_worker = DevicePlaylistReadWorker(self.selected_device, self)
+		self.playlist_worker.library = self.library
 		self.playlist_worker.status.connect(self._device_scan_status)
 		self.playlist_worker.completed.connect(self._device_playlists_loaded)
 		self.playlist_worker.failed.connect(self._device_playlists_failed)
@@ -371,6 +385,7 @@ class DeviceSyncDialog(QDialog):
 		self.device_catalog = playlists
 		device_playlists = {playlist.name.casefold(): playlist for playlist in playlists}
 		self._populate_library_playlists(device_playlists)
+		local = {str(p.get("name") or "Playlist").casefold(): p for p in self.library.get("playlists", [])}
 		for playlist in sorted(playlists, key=lambda entry: entry.name.casefold()):
 			item = QTreeWidgetItem([playlist.name])
 			item.setData(0, Qt.UserRole, playlist.name)
@@ -390,6 +405,8 @@ class DeviceSyncDialog(QDialog):
 			icon.setFixedSize(32, 32)
 			icon.setFont(QFont("Comic Sans MS", 14, QFont.Bold))
 			icon.setStyleSheet("background: #606060; color: white; border: 1px inset #404040;")
+			if playlist.name.casefold() in local:
+				self._show_playlist_cover(local[playlist.name.casefold()], icon)
 			name_label = QLabel(playlist.name)
 			name_label.setFont(QFont("Comic Sans MS", 10, QFont.Bold))
 			name_label.setWordWrap(True)

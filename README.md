@@ -24,25 +24,25 @@ CSVMusic accepts playlist and album links from supported music services, or a pl
 Troubleshooting download or startup failures: see [download and security diagnostics](#download-and-security-diagnostics).
 
 Go here:
-https://github.com/angall1/CSVMusic/releases/tag/v1.7.13
+https://github.com/angall1/CSVMusic/releases/tag/v1.7.14
 
 Download one of the following based on your OS:
 
 ### Windows
-https://github.com/angall1/CSVMusic/releases/download/v1.7.13/CSVMusic-windows.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.14/CSVMusic-windows.zip
 
 ### macOS (Apple Silicon)
 Requires macOS 12 Monterey or newer.
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.13/CSVMusic-macos-arm64.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.14/CSVMusic-macos-arm64.zip
 
 ### macOS (Intel)
 Requires macOS 12 Monterey or newer. Big Sur (11) is not supported by the bundled Qt 6.8 runtime; changing the app's minimum-version metadata will not make it compatible. See [Qt's supported platforms](https://doc.qt.io/qt-6.8/supported-platforms.html).
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.13/CSVMusic-macos-intel.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.14/CSVMusic-macos-intel.zip
 
 ### Linux
-https://github.com/angall1/CSVMusic/releases/download/v1.7.13/CSVMusic-linux.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.14/CSVMusic-linux.zip
 
 ### Download and security diagnostics
 
@@ -88,7 +88,17 @@ Python installations still require a supported graphical desktop environment for
 
 ---
 
-# What's New In 1.7.13
+# What's New In 1.7.14
+
+- **iPod compatibility mode** adds model presets for cover size and adjustable MP3 bitrate. For iPod video (5th or 5.5 generation), try 200×200 artwork and 192 kbps MP3. Export a fresh track to apply the settings.
+- **Artwork** trims matching black or white borders in compatibility mode. Library and sync previews work even when artwork export is off.
+- **Playlist sync** detects re-encoded files even when the track list stays the same. Older classic iPod and USB playlists may appear changed once. Sync only the playlists you want to update.
+- **Match review** lets you review suggested replacements and keeps uncertain recording versions available for manual review.
+
+Classic iPod sync is experimental. Back up your device and test a small playlist first. Windows classic iPod sync requires WSL with Ubuntu.
+
+<details>
+<summary>Changes in v1.7.13</summary>
 
 This release includes the new scan fixes and the major changes from v1.7.11 and v1.7.12.
 
@@ -102,6 +112,8 @@ This release includes the new scan fixes and the major changes from v1.7.11 and 
 - **Headless and packaging:** Included the Docker/headless workflow, disabled UPX, verified downloaded yt-dlp binaries against upstream checksums, and added release checksums. Dependency downloads now avoid expired cached links.
 
 **Known limitations:** macOS 12 or newer is required. Big Sur support and the reported Defender detection remain unresolved; packaging changes do not establish that an antivirus detection is a false positive. The exact playlist from issue #107 has not been provided for live reproduction.
+
+</details>
 
 <details>
 <summary>Combined changes in v1.7.11 and v1.7.12</summary>
@@ -141,7 +153,7 @@ Combined changes from **v1.7.11 and v1.7.12**:
 - Recognize existing accented filenames across equivalent Unicode encodings during library rescans. This addresses a reproduced missing-file case related to #84; the original download failure remains unconfirmed.
 - Age-restricted downloads now explain how to enable cookies in **Settings → YouTube Account**, save, and retry. If cookies are already enabled, the error suggests reconnecting and checking account eligibility. The batch continues with the next song.
 - Added optional YouTube account sign-in, connection checks, and browser/manual-cookie fallbacks. Selected sessions remain enabled throughout downloads.
-- Added YouTube source-quality indicators, clearer legacy iPod MP3 encoding controls, a playlist-folder shortcut, and a scrollable rescan summary.
+- Added YouTube source-quality indicators, clearer iPod MP3 encoding controls, a playlist-folder shortcut, and a scrollable rescan summary.
 - Corrected JavaScript runtime arguments passed to yt-dlp.
 
 </details>
@@ -161,6 +173,35 @@ Combined changes from **v1.7.11 and v1.7.12**:
 
 <details>
 <summary>What's New In 1.7.7</summary>
+
+## iPod compatibility mode
+
+Enable **iPod compatibility mode** in either desktop settings screen, then select a model. Keep **Embed album artwork** on for color models. Choosing a model suggests an MP3 constant bitrate. You can still select VBR or another rate. AAC settings stay unchanged. Use MP3 for broad compatibility, especially with early firmware. These are export presets and do not add device sync support.
+
+| Model | Square JPEG side (pixels) | Suggested MP3 kbps |
+| --- | ---: | ---: |
+| Monochrome iPod 1–4, mini, shuffle | No art | 192 |
+| photo / color | 140 | 192 |
+| video 5 / 5.5 | 200 | 192 |
+| classic 6 / 7 | 320 | 256 |
+| nano 1–2 | 100 | 192 |
+| nano 3 | 320 | 192 |
+| nano 4–5 | 240 | 192 |
+| nano 6 | 240 | 192 |
+| nano 7 | 320 | 256 |
+| touch | 600 | 256 |
+
+The targets through nano 5 and classic use the largest square cover entries in [libgpod’s artwork tables](https://github.com/fadingred/libgpod/blob/master/src/itdb_device.c#L404-L562). Those entries describe device thumbnails. Sync software can generate several sizes from one embedded image. The nano 6, nano 7 and touch settings are practical estimates. Apple does not specify a mandatory embedded JPEG size in the audio specs below.
+
+The recommended bitrates balance file size and quality. Published MP3 ranges vary at the low end. Examples include 32–320 kbps for [mini](https://support.apple.com/en-by/112317) and [color](https://savagetaylor.com/til/47.html), 16–320 for [video](https://savagetaylor.com/til/41.html), [nano 2](https://support.apple.com/en-ca/112309) and [classic 120 GB](https://support.apple.com/en-me/112321), and 8–320 for [late classic](https://support.apple.com/en-bh/112601), [nano 7](https://support.apple.com/en-ae/112039), [shuffle 4](https://support.apple.com/en-mo/112422) and [touch 5](https://support.apple.com/en-us/112021). These examples also support MP3 VBR. Other generations in a group share a preset without assuming identical limits.
+
+Compatibility mode trims matching near-black or near-white bars before center cropping. This may crop intentional frames. Re-export one affected track and sync it again to refresh the device thumbnail. Existing files and device caches are unchanged by switching models.
+
+## Syncing a revised playlist
+
+After re-exporting a playlist, open Sync and let the audio check finish. For classic iPods and CSVMusic USB playlists, **CHANGED** includes changes to the exported bytes, even with the same titles, track order and file sizes. The check compares local files with the last synced fingerprints. Older playlists without fingerprints need one sync to establish them. Settings alone do not re-encode existing audio. Source builds need the updated ipod-sync helper.
+
+The library and sync screens display the playlist image or a track cover when available. These previews work independently of embedding artwork and saving icon.png. On the device tab they show the matching library preview, not an image read back from the device.
 
 ## Library downloads, matching, and portable-player sync
 

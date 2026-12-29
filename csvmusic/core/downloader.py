@@ -586,7 +586,37 @@ def _fetch_cover_art_url_bytes(url: str) -> Optional[bytes]:
 	except Exception:
 		return None
 
-def _square_cover_art_bytes(cover_bytes: bytes, *, size: int = 600) -> Optional[bytes]:
+def _trim_ipod_borders(image):
+	"""Remove paired black or white bars before the final square crop."""
+	from PySide6.QtCore import Qt
+	probe = image.scaled(128, 128, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+
+	def edge_width(vertical, reverse, white):
+		for offset in range(32):
+			i = 127 - offset if reverse else offset
+			for j in range(4, 124, 3):
+				color = probe.pixelColor(i, j) if vertical else probe.pixelColor(j, i)
+				rgb = color.getRgb()[:3]
+				if (min(rgb) < 245 if white else max(rgb) > 10):
+					return offset
+		return 0
+
+	def margin(vertical, length):
+		for white in (False, True):
+			a = edge_width(vertical, False, white)
+			b = edge_width(vertical, True, white)
+			if min(a, b) >= 2 and abs(a - b) <= 1:
+				return round(length * (max(a, b) + 1) / 128)
+		return 0
+
+	x = margin(True, image.width())
+	y = margin(False, image.height())
+	if x or y:
+		return image.copy(x, y, image.width() - 2*x, image.height() - 2*y)
+	return image
+
+
+def _square_cover_art_bytes(cover_bytes: bytes, *, size: int = 600, trim_borders: bool = False) -> Optional[bytes]:
 	"""
 	Normalize embedded artwork to a square JPEG without stretching.
 	Some older players assume cover art is square and distort non-square images.
@@ -600,6 +630,8 @@ def _square_cover_art_bytes(cover_bytes: bytes, *, size: int = 600) -> Optional[
 		src = QImage()
 		if src.loadFromData(cover_bytes):
 			cropped = src.convertToFormat(QImage.Format_RGB32)
+			if trim_borders:
+				cropped = _trim_ipod_borders(cropped)
 			cropped = cropped.scaled(
 				size,
 				size,
@@ -614,7 +646,7 @@ def _square_cover_art_bytes(cover_bytes: bytes, *, size: int = 600) -> Optional[
 			buf.open(QIODevice.WriteOnly)
 			if cropped.save(buf, "JPEG"):
 				data = bytes(out)
-				if len(data) > 1024:
+				if data:
 					return data
 	except Exception as exc:
 		log(f"cover art Qt square normalization skipped: {exc}")
@@ -644,9 +676,9 @@ def _square_cover_art_bytes(cover_bytes: bytes, *, size: int = 600) -> Optional[
 		log(f"cover art square normalization skipped: {exc}")
 	return None
 
-def tag_file(path: pathlib.Path, meta: Dict, cover_bytes: Optional[bytes], *, cover_size: int = 600) -> None:
+def tag_file(path: pathlib.Path, meta: Dict, cover_bytes: Optional[bytes], *, cover_size: int = 600, trim_borders: bool = False) -> None:
 	if cover_bytes and cover_size > 0:
-		cover_bytes = _square_cover_art_bytes(cover_bytes, size=cover_size) or cover_bytes
+		cover_bytes = _square_cover_art_bytes(cover_bytes, size=cover_size, trim_borders=trim_borders) or cover_bytes
 	elif cover_size <= 0:
 		cover_bytes = None
 	if path.suffix.lower() == ".mp3":

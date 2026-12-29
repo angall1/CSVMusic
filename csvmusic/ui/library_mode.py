@@ -8,6 +8,7 @@ import html
 from csvmusic.core.download_eta import DownloadETA
 from csvmusic.ui.download_clock import DownloadClock
 
+from csvmusic.ui.ipod_profiles import model_picker, suggest_bitrate
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QThread, QTimer, QUrl, QUrlQuery, Signal
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontDatabase, QIcon, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest
@@ -744,10 +745,14 @@ class LibrarySettingsDialog(QDialog):
 		self.mp3_quality.valueChanged.connect(self._update_mp3_quality_label)
 		audio_layout.addWidget(self.mp3_quality_value)
 		self._update_mp3_quality_label(self.mp3_quality.value())
-		self.legacy_ipod = QCheckBox("Legacy iPod compatibility (overrides MP3 quality)")
+		self.legacy_ipod = QCheckBox("iPod compatibility mode")
 		self.legacy_ipod.setChecked(bool(cfg.get("legacy_ipod_mode", False)))
 		audio_layout.addWidget(self.legacy_ipod)
+		self.ipod_model = model_picker()
+		self.ipod_model.setCurrentIndex(max(0, self.ipod_model.findData(cfg.get("legacy_ipod_model"))))
+		audio_layout.addWidget(self.ipod_model)
 		self.legacy_mp3 = QComboBox()
+		self.ipod_model.currentIndexChanged.connect(lambda _: suggest_bitrate(self.ipod_model, self.legacy_mp3))
 		for label, mode in (("Use quality slider (VBR)", "vbr"), ("Constant bitrate: 192 kbps", "cbr_192"), ("Constant bitrate: 256 kbps", "cbr_256"), ("Constant bitrate: 320 kbps", "cbr_320")):
 			self.legacy_mp3.addItem(label, mode)
 		self.legacy_mp3.setCurrentIndex(max(0, self.legacy_mp3.findData(cfg.get("legacy_mp3_mode") or "vbr")))
@@ -1081,6 +1086,7 @@ class LibrarySettingsDialog(QDialog):
 		is_mp3 = self.format.currentText() == "mp3"
 		mode = str(self.legacy_mp3.currentData() or "vbr")
 		fixed = self.legacy_ipod.isChecked() and mode.startswith("cbr_")
+		self.ipod_model.setVisible(self.legacy_ipod.isChecked())
 		self.legacy_mp3.setEnabled(is_mp3 and self.legacy_ipod.isChecked())
 		self.legacy_mp3.setVisible(is_mp3 and self.legacy_ipod.isChecked())
 		self.mp3_quality.setEnabled(is_mp3 and not fixed)
@@ -1105,6 +1111,7 @@ class LibrarySettingsDialog(QDialog):
 			"force_lr_stereo": self.force_lr_stereo.isChecked(),
 			"disable_aac_pns": self.disable_aac_pns.isChecked(),
 			"legacy_ipod_mode": self.legacy_ipod.isChecked(),
+			"legacy_ipod_model": self.ipod_model.currentData(),
 			"legacy_mp3_mode": self.legacy_mp3.currentData(),
 			"embed_art": self.embed_art.isChecked(),
 			"download_playlist_cover": self.playlist_cover.isChecked(),
@@ -2412,6 +2419,7 @@ class LibraryModeDialog(QDialog):
 		if not playlists:
 			self.download_target.setText("Target playlist: None selected")
 			self.download_target.setToolTip("")
+			self.download_cover.setProperty("playlistImage", "")
 			self.download_cover.clear()
 			self.download_cover.setText("♫")
 			self.download_button.setText("Download")
@@ -2421,10 +2429,11 @@ class LibraryModeDialog(QDialog):
 		self.download_target.setToolTip("\n".join(names))
 		label = names[0] if len(names) == 1 else f"{len(names)} playlists selected"
 		self.download_target.setText(f"SELECTED PLAYLIST\n{label}" if len(names) == 1 else f"SELECTED PLAYLISTS\n{label}")
+		self.download_cover.setProperty("playlistImage", "")
 		self.download_cover.clear()
 		self.download_cover.setText("♫")
 		if len(playlists) == 1:
-			self._request_image(str(playlists[0].get("cover_url") or ""), self.download_cover, priority=True)
+			self._request_playlist_cover(playlists[0], self.download_cover)
 		self.download_button.setText("Download")
 		if not (self.download_worker and self.download_worker.isRunning()):
 			self.download_button.setEnabled(True)
@@ -2978,7 +2987,7 @@ class LibraryModeDialog(QDialog):
 			card_layout.addWidget(delete_button)
 			self.playlist_tree.setItemWidget(item, 0, card)
 			self.playlist_art_targets[playlist_index] = art
-			self._request_image(str(playlist.get("cover_url") or ""), art)
+			self._request_playlist_cover(playlist, art)
 			if key in selected:
 				item.setSelected(True)
 		self._filter_playlists()
@@ -3408,6 +3417,7 @@ class LibraryModeDialog(QDialog):
 			audio["volume_gain"] = int(audio.get("volume_gain", 0) or 0) + track_gain
 		legacy = {
 			"enabled": bool(cfg.get("legacy_ipod_mode", False)),
+			"model": cfg.get("legacy_ipod_model"),
 			"mp3_mode": cfg.get("legacy_mp3_mode") or "vbr",
 			"cover_art_mode": cfg.get("legacy_cover_art_mode") or "standard",
 		}
@@ -3486,6 +3496,17 @@ class LibraryModeDialog(QDialog):
 			if target:
 				self._request_image(str(item.data(0, Qt.UserRole + 1) or ""), target, priority=True)
 
+	def _request_playlist_cover(self, playlist: dict, target: QLabel) -> None:
+		"""Display source artwork independently of file export and device settings."""
+		urls = [str(playlist.get("cover_url") or "").strip()]
+		urls.extend(str(track.get("cover_url") or "").strip() for track in playlist.get("tracks", []))
+		valid = list(dict.fromkeys(url for url in urls if url.startswith(("https://", "http://"))))
+		url = valid[0] if valid else ""
+		target.setProperty("playlistImage", url)
+		target.setProperty("playlistFallback", valid[1] if len(valid) > 1 else "")
+		if url:
+			self._request_image(url, target, priority=True)
+
 	def _request_image(self, url: str, item: object, *, priority: bool = False) -> None:
 		if not url.startswith(("https://", "http://")):
 			return
@@ -3532,6 +3553,15 @@ class LibraryModeDialog(QDialog):
 				self.image_cache[url] = icon
 		for item in self.image_waiters.pop(url, []):
 			try:
+				if isinstance(item, QLabel) and item.property("playlistImage") is not None:
+					if item.property("playlistImage") != url:
+						continue
+					fallback = item.property("playlistFallback")
+					if icon.isNull() and fallback:
+						item.setProperty("playlistImage", fallback)
+						item.setProperty("playlistFallback", "")
+						self._request_image(fallback, item, priority=True)
+						continue
 				if not icon.isNull():
 					self._apply_cached_image(item, icon)
 			except RuntimeError:
@@ -3724,16 +3754,18 @@ class LibraryModeDialog(QDialog):
 			)
 		legacy = {
 			"enabled": bool(cfg.get("legacy_ipod_mode", False)),
+			"model": cfg.get("legacy_ipod_model"),
 			"mp3_mode": cfg.get("legacy_mp3_mode") or "vbr",
 			"cover_art_mode": cfg.get("legacy_cover_art_mode") or "standard",
 		}
 		active_playlists = _playlists_contributing_tracks(selected_playlists, tracks) if tracks else selected_playlists
 		target_names = [str(playlist.get("name") or "Unscanned Playlist") for playlist in active_playlists]
 		target_text = target_names[0] if len(target_names) == 1 else f"{len(target_names)} playlists"
+		self.download_cover.setProperty("playlistImage", "")
 		self.download_cover.clear()
 		self.download_cover.setText("♫")
 		if len(active_playlists) == 1:
-			self._request_image(str(active_playlists[0].get("cover_url") or ""), self.download_cover, priority=True)
+			self._request_playlist_cover(active_playlists[0], self.download_cover)
 		self.download_row_targets = {
 			row: (str(track.get("library_playlist_id") or ""), int(track.get("library_track_index", -1)))
 			for row, track in enumerate(tracks)

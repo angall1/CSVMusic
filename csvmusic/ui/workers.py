@@ -1,4 +1,5 @@
 # tabs only
+from csvmusic.ui.ipod_profiles import COVER_SIZES
 from PySide6.QtCore import QObject, Signal, QThread
 import pathlib, traceback, time, random
 import subprocess
@@ -70,7 +71,12 @@ class MusicURLImportWorker(QThread):
 def _legacy_cover_size(legacy_options: Dict | None, *, embed_art: bool) -> int:
 	if not embed_art:
 		return 0
-	mode = str((legacy_options or {}).get("cover_art_mode") or "standard").lower()
+	if not legacy_options or not legacy_options.get("enabled"):
+		return 600
+	model = legacy_options.get("model")
+	if model in COVER_SIZES:
+		return COVER_SIZES[model]
+	mode = str(legacy_options.get("cover_art_mode") or "standard").lower()
 	if mode == "off":
 		return 0
 	if mode == "small":
@@ -518,7 +524,7 @@ class PipelineWorker(QThread):
 							fp = self._download_with_profile(vid, dest_dir, base, self._mitigation)
 							self.sig_row_status.emit(row_idx, "Tagging…")
 							cover = _track_cover_bytes(t, vid)
-							tag_file(fp, t, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art))
+							tag_file(fp, t, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art), trim_borders=bool(self.legacy_options.get("enabled")))
 							payload["match"] = candidate
 							break
 						except AgeRestrictedError:
@@ -554,7 +560,7 @@ class PipelineWorker(QThread):
 									fp = self._download_with_profile(vid, dest_dir, base, self._mitigation)
 									self.sig_row_status.emit(row_idx, "Tagging…")
 									cover = _track_cover_bytes(t, vid)
-									tag_file(fp, t, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art))
+									tag_file(fp, t, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art), trim_borders=bool(self.legacy_options.get("enabled")))
 									payload["match"] = candidate
 									break
 								except AgeRestrictedError:
@@ -677,7 +683,7 @@ class SingleDownloadWorker(QThread):
 				fp = download_mp3(vid, dest_dir, base, yt_dlp_bin=self.yt_dlp_path, ffmpeg_bin=self.ffmpeg_path_override, extra_yt_dlp_args=cookies_args, audio_processing=self.audio_processing, mp3_quality=self.mp3_quality, cbr_bitrate_kbps=_legacy_cbr_bitrate(self.legacy_options), force_lr_stereo=self.force_lr_stereo)
 			self.sig_status.emit(self.row_idx, "Tagging…")
 			cover = _track_cover_bytes(self.track, vid)
-			tag_file(fp, self.track, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art))
+			tag_file(fp, self.track, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art), trim_borders=bool(self.legacy_options.get("enabled")))
 			self.sig_status.emit(self.row_idx, f"Done → {fp.name}")
 			from csvmusic.core.audio_quality import audio_quality
 			quality = audio_quality(fp)
