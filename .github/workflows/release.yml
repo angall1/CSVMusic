@@ -83,6 +83,10 @@ jobs:
           IPOD_BUNDLE: ${{ matrix.bundle }}
         run: |
           set -euo pipefail
+          if [[ "$IPOD_BUNDLE" == darwin-x86_64 ]]; then
+            bash .github/scripts/build-intel-ipod.sh
+            exit 0
+          fi
           brew install autoconf automake libtool pkg-config intltool gettext glib gdk-pixbuf sqlite libplist libusb dylibbundler cpanminus
           cpanm --notest XML::Parser
           work="$(mktemp -d)"
@@ -286,7 +290,7 @@ jobs:
         if: ${{ matrix.ffmpeg_platform == 'darwin' }}
         run: |
           set -euo pipefail
-          brew install lame nasm pkg-config
+          HOMEBREW_NO_INSTALL_UPGRADE=1 brew install lame nasm pkg-config
           tmp_dir="$(mktemp -d)"
           trap 'rm -rf "$tmp_dir"' EXIT
           curl --fail --location --retry 3 \
