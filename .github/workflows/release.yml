@@ -244,7 +244,12 @@ jobs:
           print(f"Verified SHA256 for {archive_path.name}: {actual}")
           PY
           mkdir -p "resources/deno/${DENO_PLATFORM}"
-          unzip -j "$tmp_dir/$archive" "$DENO_BINARY" -d "resources/deno/${DENO_PLATFORM}"
+          python - "$tmp_dir/$archive" "$DENO_BINARY" "resources/deno/${DENO_PLATFORM}" <<'PY'
+          import sys, zipfile
+          archive, binary, destination = sys.argv[1:]
+          with zipfile.ZipFile(archive) as bundle:
+              bundle.extract(binary, destination)
+          PY
           chmod +x "resources/deno/${DENO_PLATFORM}/${DENO_BINARY}"
           curl --fail --location --retry 3 --output licenses/DENO-LICENSE.md \
             "https://raw.githubusercontent.com/denoland/deno/v${DENO_VERSION}/LICENSE.md"
