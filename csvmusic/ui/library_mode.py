@@ -2140,23 +2140,24 @@ class LibraryModeDialog(QDialog):
 		playlist["track_limit_prompted"] = True
 
 	def _add_csv_playlist(self) -> None:
-		path, _ = QFileDialog.getOpenFileName(self, "Import CSV Playlist", "", "CSV files (*.csv);;All files (*)")
-		if not path:
+		paths, _ = QFileDialog.getOpenFileNames(self, "Import CSV Playlist", "", "CSV files (*.csv);;All files (*)")
+		if len(paths) == 0:
 			return
-		try:
-			results = import_csv_playlists(self.library, path)
-			for playlist, _created in results:
-				self._offer_liked_songs_limit(playlist, str(playlist.get("name") or ""))
-				if playlist.get("track_limit"):
-					merge_playlist_scan(self.library, f"csv:{playlist['id']}", playlist["name"], playlist["tracks"], reported_total=playlist.get("source_total") or playlist.get("reported_total"))
-		except Exception as exc:
-			log(f"library CSV import failed path={path} error={exc}")
-			QMessageBox.critical(self, "CSV Import Failed", str(exc))
-			return
-		self._save()
-		self._refresh()
-		count = sum(len(playlist.get("tracks", [])) for playlist, _created in results)
-		self.status.setText(f"Imported/refreshed {len(results)} CSV playlist(s) with {count} tracks in separate folders.")
+		for path in paths:
+			try:
+				results = import_csv_playlists(self.library, path)
+				for playlist, _created in results:
+					self._offer_liked_songs_limit(playlist, str(playlist.get("name") or ""))
+					if playlist.get("track_limit"):
+						merge_playlist_scan(self.library, f"csv:{playlist['id']}", playlist["name"], playlist["tracks"], reported_total=playlist.get("source_total") or playlist.get("reported_total"))
+			except Exception as exc:
+				log(f"library CSV import failed path={path} error={exc}")
+				QMessageBox.critical(self, "CSV Import Failed", str(exc))
+				continue
+			self._save()
+			self._refresh()
+			count = sum(len(playlist.get("tracks", [])) for playlist, _created in results)
+			self.status.setText(f"Imported/refreshed {len(results)} CSV playlist(s) with {count} tracks in separate folders.")
 
 	def _switch_to_legacy_mode(self) -> None:
 		"""Switch interfaces only; both modes continue using the shared core workers and settings."""
