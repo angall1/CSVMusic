@@ -57,11 +57,11 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libgpod-dev
+          sudo apt-get install -y build-essential pkg-config libgpod-dev libgdk-pixbuf-2.0-dev
           root="resources/ipod/$IPOD_BUNDLE"
           mkdir -p "$root/bin" "$root/lib" "$root/licenses"
           gcc csvmusic/core/ipod_sync_helper.c -o "$root/bin/ipod-sync" \
-            $(pkg-config --cflags --libs libgpod-1.0 glib-2.0)
+            $(pkg-config --cflags --libs libgpod-1.0 glib-2.0 gdk-pixbuf-2.0 gobject-2.0)
           chmod +x "$root/bin/ipod-sync"
           ldd "$root/bin/ipod-sync" | awk '$2 == "=>" && $3 ~ /^\// { print $1 "\t" $3 }' | \
           while IFS=$'\t' read -r soname library; do
@@ -109,11 +109,18 @@ jobs:
           mkdir -p "$root/bin" "$root/lib" "$root/licenses"
           PKG_CONFIG_PATH="$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" \
             cc csvmusic/core/ipod_sync_helper.c -o "$root/bin/ipod-sync" \
-            $(PKG_CONFIG_PATH="$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" pkg-config --cflags --libs libgpod-1.0 glib-2.0)
+            $(PKG_CONFIG_PATH="$prefix/lib/pkgconfig:${PKG_CONFIG_PATH:-}" pkg-config --cflags --libs libgpod-1.0 glib-2.0 gdk-pixbuf-2.0 gobject-2.0)
           chmod +x "$root/bin/ipod-sync"
           dylibbundler -od -b -x "$root/bin/ipod-sync" -d "$root/lib" -p @executable_path/../lib/
           cp "$work/libgpod-0.8.3/COPYING" "$root/licenses/libgpod-COPYING.txt"
           { "$root/bin/ipod-sync" 2>&1 || true; } | grep -q "Usage:"
+
+      - name: Verify fifth-generation album artwork on a temporary library
+        run: |
+          root="$PWD/resources/ipod/${{ matrix.bundle }}"
+          export LD_LIBRARY_PATH="$root/lib"
+          export DYLD_LIBRARY_PATH="$root/lib"
+          python3 tests/native/ipod_artwork.py "$root"
 
       - name: Upload portable iPod helper
         uses: actions/upload-artifact@v4

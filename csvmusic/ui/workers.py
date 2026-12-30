@@ -170,7 +170,7 @@ class PipelineWorker(QThread):
 	             audio_processing: Dict | None = None,
 	             mp3_quality: int = 0,
 	             legacy_options: Dict | None = None,
-	             force_download: bool = False,
+	             force_download: bool = True,
 	             tracks_override: List[Dict] | None = None,
 	             m3u_tracks_override: List[Dict] | None = None,
 	             m3u_output_dir: str | None = None,
@@ -626,7 +626,7 @@ class SingleDownloadWorker(QThread):
 	             audio_processing: Dict | None = None,
 	             mp3_quality: int = 0,
 	             legacy_options: Dict | None = None,
-	             force_download: bool = False,
+	             force_download: bool = True,
 	             parent: QObject | None = None, *, disable_aac_pns: bool = False, force_lr_stereo: bool = False):
 		super().__init__(parent)
 		self.row_idx = row_idx

@@ -27,7 +27,8 @@ for lib in "$root"/lib/*.dylib; do
   install_name_tool "${args[@]}" "$lib"
   codesign --force --sign - "$lib"
 done
-cc csvmusic/core/ipod_sync_helper.c -o "$root/bin/ipod-sync" -I"$work" \
+cc -DIPOD_INTEL_RUNTIME csvmusic/core/ipod_sync_helper.c -o "$root/bin/ipod-sync" -I"$work" \
   $(pkg-config --cflags glib-2.0) "$root/lib/libgpod.4.dylib" "$root/lib/libglib-2.0.0.dylib" \
+  "$root/lib/libgdk_pixbuf-2.0.0.dylib" "$root/lib/libgobject-2.0.0.dylib" \
   -Wl,-rpath,@executable_path/../lib
 { "$root/bin/ipod-sync" 2>&1 || true; } | grep -q "Usage:"

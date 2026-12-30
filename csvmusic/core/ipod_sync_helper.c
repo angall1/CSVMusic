@@ -1,4 +1,13 @@
 #include <glib.h>
+#include <glib-object.h>
+#ifdef IPOD_INTEL_RUNTIME
+/* The pinned Intel runtime ships the dylib without development headers. */
+typedef struct _GdkPixbuf GdkPixbuf;
+typedef enum { GDK_COLORSPACE_RGB } GdkColorspace;
+extern GdkPixbuf *gdk_pixbuf_new_from_bytes(GBytes *, GdkColorspace, gboolean, int, int, int, int);
+#else
+#include <gdk-pixbuf/gdk-pixbuf.h>
+#endif
 #include <glib/gstdio.h>
 #include <gpod/itdb.h>
 #include <stdio.h>
@@ -33,6 +42,29 @@ static void sort_playlists_alphabetically(Itdb_iTunesDB *db)
 	}
 }
 
+static const char *media_version(const char *comment)
+{
+	return comment + (g_str_has_prefix(comment, "CSVMusic:art1:") ? strlen("CSVMusic:art1:") : strlen("CSVMusic:"));
+}
+
+static gboolean attach_cover(Itdb_Track *track, const char *path)
+{
+	gchar *pixels = NULL;
+	gsize size = 0;
+	if (!g_file_get_contents(path, &pixels, &size, NULL) || size != 320 * 320 * 3) {
+		g_free(pixels);
+		return FALSE;
+	}
+	GBytes *bytes = g_bytes_new_take(pixels, size);
+	GdkPixbuf *image = gdk_pixbuf_new_from_bytes(bytes, GDK_COLORSPACE_RGB, FALSE, 8, 320, 320, 320 * 3);
+	g_bytes_unref(bytes);
+	if (!image)
+		return FALSE;
+	gboolean ok = itdb_track_set_thumbnails_from_pixbuf(track, image);
+	g_object_unref(image);
+	return ok;
+}
+
 static Itdb_Track *find_track(Itdb_iTunesDB *db, const char *title, const char *artist, const char *version, GHashTable *previous)
 {
 	Itdb_Track *replaceable = NULL;
@@ -40,7 +72,7 @@ static Itdb_Track *find_track(Itdb_iTunesDB *db, const char *title, const char *
 		Itdb_Track *track = node->data;
 		if (!track->comment || !g_str_has_prefix(track->comment, "CSVMusic:"))
 			continue;
-		if (strcmp(track->comment + 9, version) == 0)
+		if (strcmp(media_version(track->comment), version) == 0)
 			return track;
 		if (!g_hash_table_contains(previous, track))
 			continue;
@@ -78,7 +110,8 @@ static int inspect_ipod(const char *mountpoint)
 		for (GList *member_node = playlist->members; member_node; member_node = member_node->next) {
 			Itdb_Track *track = member_node->data;
 			if (track->comment && g_str_has_prefix(track->comment, "CSVMusic:")) {
-				printf("PLAYLIST_TRACK\t%s\t%s\n", playlist->name ? playlist->name : "", track->comment + 9);
+				printf("PLAYLIST_TRACK\t%s\t%s%s\n", playlist->name ? playlist->name : "",
+					media_version(track->comment), g_str_has_prefix(track->comment, "CSVMusic:art1:") ? "" : ":pre-art");
 			} else {
 				printf("PLAYLIST_TRACK\t%s\ttext:%s|%s\n", playlist->name ? playlist->name : "",
 					track->artist ? track->artist : "", track->title ? track->title : "");
@@ -144,7 +177,7 @@ static int delete_playlist(const char *mountpoint, const char *playlist_name)
 	return 0;
 }
 
-static int sync_playlist(const char *mountpoint, const char *playlist_name)
+static int sync_playlist(const char *mountpoint, const char *playlist_name, gboolean with_art, gboolean video)
 {
 	GError *error = NULL;
 	Itdb_iTunesDB *db = itdb_parse(mountpoint, &error);
@@ -153,6 +186,19 @@ static int sync_playlist(const char *mountpoint, const char *playlist_name)
 		return 2;
 	}
 	Itdb_Playlist *playlist = NULL;
+	const Itdb_IpodInfo *model = itdb_device_get_ipod_info(db->device);
+	if (video && (!model || model->ipod_generation == ITDB_IPOD_GENERATION_UNKNOWN)
+			&& !itdb_device_supports_artwork(db->device)) {
+		/* Only the temporary staging tree gets this fallback model. */
+		itdb_device_set_sysinfo(db->device, "ModelNumStr", "MA002");
+	}
+	gboolean supports_art = itdb_device_supports_artwork(db->device);
+	if (video && !supports_art) {
+		fprintf(stderr, "Device does not report iPod video artwork support. Check the iPod model.\n");
+		itdb_free(db);
+		return 2;
+	}
+	GArray *covers = g_array_new(FALSE, FALSE, sizeof(guint));
 	GHashTable *previous = g_hash_table_new(g_direct_hash, g_direct_equal);
 	while ((playlist = itdb_playlist_by_name(db, (gchar *)playlist_name)) != NULL && playlist != itdb_playlist_mpl(db)) {
 		for (GList *member = playlist->members; member; member = member->next)
@@ -172,18 +218,20 @@ static int sync_playlist(const char *mountpoint, const char *playlist_name)
 		if (!line[0]) {
 			continue;
 		}
-		gchar **field = g_strsplit(line, "\t", 10);
-		if (g_strv_length(field) < 10) {
+		gchar **field = g_strsplit(line, "\t", with_art ? 11 : 10);
+		if (g_strv_length(field) < (with_art ? 11 : 10)) {
 			fprintf(stderr, "Invalid manifest row\n");
 			failed++;
 			g_strfreev(field);
 			continue;
 		}
-		Itdb_Track *track = find_track(db, field[1], field[2], field[9], previous);
+		const char *version = field[with_art ? 10 : 9];
+		const char *prefix = with_art ? "CSVMusic:art1:" : "CSVMusic:";
+		Itdb_Track *track = find_track(db, field[1], field[2], version, previous);
 		if (track) {
 			guint32 source_size = (guint32)g_ascii_strtoull(field[6], NULL, 10);
-			gchar *identity = g_strdup_printf("CSVMusic:%s", field[9]);
-			gboolean known_different = track->comment && g_str_has_prefix(track->comment, "CSVMusic:") && strcmp(track->comment, identity) != 0;
+			gchar *identity = g_strconcat(prefix, version, NULL);
+			gboolean known_different = track->comment && g_str_has_prefix(track->comment, "CSVMusic:") && strcmp(media_version(track->comment), version) != 0;
 			if (track->size != source_size || known_different) {
 				gchar *destination = itdb_filename_on_ipod(track);
 				if (!destination || !itdb_cp(field[0], destination, &error)) {
@@ -223,7 +271,7 @@ static int sync_playlist(const char *mountpoint, const char *playlist_name)
 			track->title = g_strdup(field[1]);
 			track->artist = g_strdup(field[2]);
 			track->album = g_strdup(field[3]);
-			track->comment = g_strdup_printf("CSVMusic:%s", field[9]);
+			track->comment = g_strconcat(prefix, version, NULL);
 			track->filetype = g_strdup("MP3 audio file");
 			track->track_nr = atoi(field[4]);
 			track->tracklen = atoi(field[5]);
@@ -245,6 +293,14 @@ static int sync_playlist(const char *mountpoint, const char *playlist_name)
 			}
 			added++;
 		}
+		if (with_art && supports_art && strcmp(field[9], "-") != 0) {
+			if (!attach_cover(track, field[9])) {
+				fprintf(stderr, "Could not attach iPod album artwork.\n");
+				failed++;
+			}
+			guint position = added + reused - 1;
+			g_array_append_val(covers, position);
+		}
 		itdb_playlist_add_track(playlist, track, -1);
 		printf("TRACK\t%s\t%s\n", track->artist ? track->artist : "", track->title ? track->title : "");
 		g_strfreev(field);
@@ -254,15 +310,42 @@ static int sync_playlist(const char *mountpoint, const char *playlist_name)
 
 	if (failed) {
 		fprintf(stderr, "Aborting database write because %u track(s) failed\n", failed);
+		g_array_free(covers, TRUE);
 		itdb_free(db);
 		return 3;
 	}
 	sort_playlists_alphabetically(db);
 	if (!itdb_write(db, &error)) {
 		print_error("Could not write the iPod database", error);
+		g_array_free(covers, TRUE);
 		itdb_free(db);
 		return 4;
 	}
+	/* itdb_write can succeed even if the ArtworkDB writer failed. */
+	if (covers->len) {
+		Itdb_iTunesDB *check = itdb_parse(mountpoint, &error);
+		Itdb_Playlist *saved = check ? itdb_playlist_by_name(check, (gchar *)playlist_name) : NULL;
+		guint row = 0, index = 0;
+		for (GList *node = saved ? saved->members : NULL; node && index < covers->len; node = node->next, row++) {
+			if (row != g_array_index(covers, guint, index))
+				continue;
+			gpointer thumb = itdb_track_get_thumbnail(node->data, -1, -1);
+			if (!thumb)
+				break;
+			g_object_unref(thumb);
+			index++;
+		}
+		if (check)
+			itdb_free(check);
+		if (index != covers->len) {
+			print_error("Could not read back the staged iPod artwork", error);
+			g_array_free(covers, TRUE);
+			itdb_free(db);
+			return 5;
+		}
+		printf("ARTWORK_WRITTEN\t%u\n", index);
+	}
+	g_array_free(covers, TRUE);
 	printf("COMPLETE\t%s\t%u\t%u\t%u\n", playlist_name, added, reused, g_list_length(playlist->members));
 	itdb_free(db);
 	return 0;
@@ -274,7 +357,10 @@ int main(int argc, char **argv)
 		return inspect_ipod(argv[2]);
 	}
 	if (argc == 4 && (strcmp(argv[1], "sync") == 0 || strcmp(argv[1], "sync-versioned") == 0)) {
-		return sync_playlist(argv[2], argv[3]);
+		return sync_playlist(argv[2], argv[3], FALSE, FALSE);
+	}
+	if (argc == 4 && (!strcmp(argv[1], "sync-art") || !strcmp(argv[1], "sync-art-video"))) {
+		return sync_playlist(argv[2], argv[3], TRUE, !strcmp(argv[1], "sync-art-video"));
 	}
 	if (argc == 4 && strcmp(argv[1], "delete") == 0) {
 		return delete_playlist(argv[2], argv[3]);

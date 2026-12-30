@@ -3436,7 +3436,7 @@ class LibraryModeDialog(QDialog):
 			audio_processing=audio, mp3_quality=int(cfg.get("mp3_quality", 0) or 0),
 			force_lr_stereo=bool(cfg.get("force_lr_stereo", False)),
 			disable_aac_pns=bool(cfg.get("disable_aac_pns", False)),
-			legacy_options=legacy, force_download=True, parent=self,
+			legacy_options=legacy, force_download=bool(cfg.get("force_download_mode", True)), parent=self,
 		)
 		self.single_download_worker = worker
 		worker.sig_status.connect(lambda _row, status, selected=target: self._single_download_status(selected, status))

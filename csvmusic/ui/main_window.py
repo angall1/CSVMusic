@@ -953,6 +953,7 @@ class MainWindow(QMainWindow):
 		audio_layout.addWidget(lbl_mp3_quality_note)
 		audio_layout.addSpacing(self._px(4))
 		self.cb_force_download = QCheckBox("Force download low-confidence matches")
+		self.cb_force_download.setChecked(True)
 		self.cb_force_download.setFont(QFont(retro_font_family, default_pt + 1, QFont.Bold))
 		self.cb_force_download.toggled.connect(lambda _=None: self._persist_settings())
 		audio_layout.addWidget(self.cb_force_download)
@@ -2916,6 +2917,7 @@ class MainWindow(QMainWindow):
 			self._audio_processing_options(),
 			self._mp3_quality_value(),
 			self._legacy_export_options(),
+			force_download=self.cb_force_download.isChecked(),
 			force_lr_stereo=bool(load_settings().get("force_lr_stereo", False)),
 			parent=self,
 			disable_aac_pns=self.cb_disable_aac_pns.isChecked(),

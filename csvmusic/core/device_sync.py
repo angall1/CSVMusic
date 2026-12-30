@@ -21,7 +21,7 @@ from csvmusic.core.downloader import sanitize_name
 from csvmusic.core.log import log
 from csvmusic.core.library import library_track_path, prepare_library_outputs
 from csvmusic.core.paths import resource_base
-from csvmusic.core.settings import settings_path
+from csvmusic.core.settings import load_settings, settings_path
 from csvmusic.core.subprocess_env import hidden_subprocess_kwargs
 
 
@@ -255,7 +255,41 @@ def _ipod_helper_path(path: pathlib.Path) -> str:
 	return _windows_to_wsl(path) if sys.platform.startswith("win") else str(path.resolve())
 
 
-def _manifest(playlists: list[tuple[dict, list[tuple[dict, pathlib.Path]]]], selected: dict) -> bytes:
+def _ipod_cover(path: pathlib.Path, folder: pathlib.Path) -> str:
+	"""Use raw RGB so portable libgpod needs no host JPEG loader plugins."""
+	from PySide6.QtCore import Qt
+	from PySide6.QtGui import QImage
+	from mutagen.id3 import ID3, ID3NoHeaderError
+	from mutagen.mp4 import MP4
+
+	data = None
+	if path.suffix.lower() == ".mp3":
+		try:
+			pictures = ID3(path).getall("APIC")
+		except ID3NoHeaderError:
+			return "-"
+		if pictures:
+			data = next((p for p in pictures if p.type == 3), pictures[0]).data
+	elif path.suffix.lower() in (".mp4", ".m4a"):
+		covers = MP4(path).get("covr")
+		if covers:
+			data = bytes(covers[0])
+	if not data:
+		return "-"
+	target = folder / (hashlib.sha256(data).hexdigest() + ".rgb")
+	if not target.exists():
+		image = QImage.fromData(data)
+		if image.isNull():
+			raise ValueError(f"Cannot decode embedded artwork in {path.name}")
+		side = min(image.width(), image.height())
+		image = image.copy((image.width() - side) // 2, (image.height() - side) // 2, side, side)
+		image = image.scaled(320, 320, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+		image = image.convertToFormat(QImage.Format_RGB888)
+		target.write_bytes(bytes(image.constBits()))
+	return _ipod_helper_path(target)
+
+
+def _manifest(playlists: list[tuple[dict, list[tuple[dict, pathlib.Path]]]], selected: dict, cover_dir: pathlib.Path | None = None) -> bytes:
 	rows: list[str] = []
 	for playlist, tracks in playlists:
 		if playlist is not selected:
@@ -272,6 +306,7 @@ def _manifest(playlists: list[tuple[dict, list[tuple[dict, pathlib.Path]]]], sel
 				_ipod_helper_path(path), tag("title", track.get("title")), tag("artist", track.get("artists")),
 				tag("album", track.get("album")), index, round(float(getattr(info, "length", 0)) * 1000),
 				path.stat().st_size, round(float(getattr(info, "bitrate", 0)) / 1000), int(getattr(info, "sample_rate", 0)),
+				*([_ipod_cover(path, cover_dir)] if cover_dir is not None else []),
 				_file_version(track, path),
 			)
 			rows.append("\t".join(str(value) for value in fields))
@@ -422,6 +457,47 @@ def delete_device_playlist(device: PortableDevice, playlist_name: str) -> None:
 	log(f"iPod playlist deleted device={device.root} playlist={playlist_name} backup={backup}")
 
 
+def _publish_ipod_databases(control: pathlib.Path, destination: pathlib.Path, backup: pathlib.Path) -> None:
+	"""Verify all pending files before replacing thumbnails, ArtworkDB and finally iTunesDB."""
+	art = control / "Artwork"
+	files = [p for p in art.iterdir() if p.is_file() and
+		(p.name == "ArtworkDB" or p.suffix.lower() == ".ithmb")]
+	files.sort(key=lambda p: p.name == "ArtworkDB")
+	files.append(control / "iTunes" / "iTunesDB")
+	pending = []
+	installed = []
+	try:
+		for source in files:
+			relative = source.relative_to(control)
+			target = destination / relative
+			if target.is_file() and _file_digest(source) == _file_digest(target):
+				continue
+			target.parent.mkdir(parents=True, exist_ok=True)
+			original = backup / relative if target.is_file() else None
+			if original:
+				_copy_verified(target, original)
+			with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as fp:
+				temp = pathlib.Path(fp.name)
+			pending.append((temp, target, original))
+			_copy_verified(source, temp)
+		for temp, target, original in pending:
+			os.replace(temp, target)
+			installed.append((target, original))
+	except OSError:
+		for target, original in reversed(installed):
+			try:
+				if original:
+					_copy_verified(original, target)
+				else:
+					target.unlink(missing_ok=True)
+			except OSError as exc:
+				log(f"iPod database rollback failed for {target.name}: {exc}. Backup: {backup}")
+		raise
+	finally:
+		for temp, _, _ in pending:
+			temp.unlink(missing_ok=True)
+
+
 def sync_ipod_classic(device: PortableDevice, library: dict, progress: ProgressCallback) -> SyncResult:
 	available, reason = ipod_sync_available()
 	if not available:
@@ -441,6 +517,10 @@ def sync_ipod_classic(device: PortableDevice, library: dict, progress: ProgressC
 	artwork = device.root / "iPod_Control" / "Artwork"
 	if artwork.is_dir():
 		shutil.copytree(artwork, control / "Artwork")
+	else:
+		(control / "Artwork").mkdir()
+	cfg = load_settings()
+	video = cfg.get("legacy_ipod_mode") and cfg.get("legacy_ipod_model") == "video"
 	stage_music = control / "Music"
 	stage_music.mkdir(parents=True)
 	device_music = device.root / "iPod_Control" / "Music"
@@ -456,7 +536,14 @@ def sync_ipod_classic(device: PortableDevice, library: dict, progress: ProgressC
 	for playlist, tracks in ready:
 		name = str(playlist.get("name") or "Playlist")
 		progress(done, total, f"Preparing {name}...")
-		_run_ipod_helper(["sync-versioned", _ipod_helper_path(stage), name], input_data=_manifest(ready, playlist))
+		with tempfile.TemporaryDirectory(dir=stage) as covers:
+			command = "sync-art-video" if video else "sync-art"
+			manifest = _manifest(ready, playlist, pathlib.Path(covers))
+			response = _run_ipod_helper([command, _ipod_helper_path(stage), name], input_data=manifest)
+			if "ARTWORK_WRITTEN" in response:
+				art = control / "Artwork"
+				if not (art / "ArtworkDB").is_file() or not any(p.stat().st_size for p in art.glob("*.ithmb")):
+					raise OSError("iPod artwork was not generated. Sync stopped before copying files.")
 		done += len(tracks)
 		progress(done, total, f"Prepared {name}")
 	new_files = [path for path in stage_music.rglob("*") if path.is_file() and path.stat().st_size > 0]
@@ -482,11 +569,7 @@ def sync_ipod_classic(device: PortableDevice, library: dict, progress: ProgressC
 			total + len(additions) + index, total + len(new_files),
 			f"Updating iPod audio {index}/{len(replacements)}",
 		)
-	database_source = control / "iTunes" / "iTunesDB"
-	database_destination = device.root / "iPod_Control" / "iTunes" / "iTunesDB"
-	shutil.copy2(database_source, database_destination)
-	if database_destination.read_bytes() != database_source.read_bytes():
-		raise OSError("The updated iPod database did not verify after copying.")
+	_publish_ipod_databases(control, device.root / "iPod_Control", backup)
 	for relative in removed_media:
 		destination = device.root / relative
 		if not destination.is_file():

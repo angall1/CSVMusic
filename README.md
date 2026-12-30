@@ -24,25 +24,25 @@ CSVMusic accepts playlist and album links from supported music services, or a pl
 Troubleshooting download or startup failures: see [download and security diagnostics](#download-and-security-diagnostics).
 
 Go here:
-https://github.com/angall1/CSVMusic/releases/tag/v1.7.14
+https://github.com/angall1/CSVMusic/releases/tag/v1.7.15
 
 Download one of the following based on your OS:
 
 ### Windows
-https://github.com/angall1/CSVMusic/releases/download/v1.7.14/CSVMusic-windows.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.15/CSVMusic-windows.zip
 
 ### macOS (Apple Silicon)
 Requires macOS 12 Monterey or newer.
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.14/CSVMusic-macos-arm64.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.15/CSVMusic-macos-arm64.zip
 
 ### macOS (Intel)
 Requires macOS 12 Monterey or newer. Big Sur (11) is not supported by the bundled Qt 6.8 runtime; changing the app's minimum-version metadata will not make it compatible. See [Qt's supported platforms](https://doc.qt.io/qt-6.8/supported-platforms.html).
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.14/CSVMusic-macos-intel.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.15/CSVMusic-macos-intel.zip
 
 ### Linux
-https://github.com/angall1/CSVMusic/releases/download/v1.7.14/CSVMusic-linux.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.15/CSVMusic-linux.zip
 
 ### Download and security diagnostics
 
@@ -88,7 +88,17 @@ Python installations still require a supported graphical desktop environment for
 
 ---
 
-# What's New In 1.7.14
+# What's New In 1.7.15
+
+- **Album art on iPod video and classic** now syncs through the iPod artwork database. CSVMusic generates thumbnails from embedded MP3 and M4A covers and checks that it can read them back before copying them to the player.
+- **Existing playlists** synced by v1.7.14 may show as changed once. Sync them again to add artwork. Tracks that already contain a cover can keep their existing audio.
+- **Force Download** for low-confidence matches defaults to on. A saved preference to leave it off is respected.
+
+For a fifth-generation iPod, select **iPod compatibility mode → iPod video (5th / 5.5)**. Keep **Embed album artwork** enabled for new downloads. Back up your player first and try a small playlist. Classic iPod sync is experimental. Use the Mac that normally syncs a Mac-formatted iPod.
+
+<details>
+<summary>Changes in v1.7.14</summary>
+
 
 - **iPod compatibility mode** adds model presets for cover size and adjustable MP3 bitrate. For iPod video (5th or 5.5 generation), try 200×200 artwork and 192 kbps MP3. Export a fresh track to apply the settings.
 - **Artwork** trims matching black or white borders in compatibility mode. Library and sync previews work even when artwork export is off.
@@ -96,6 +106,8 @@ Python installations still require a supported graphical desktop environment for
 - **Match review** lets you review suggested replacements and keeps uncertain recording versions available for manual review.
 
 Classic iPod sync is experimental. Back up your device and test a small playlist first. Windows classic iPod sync requires WSL with Ubuntu.
+
+</details>
 
 <details>
 <summary>Changes in v1.7.13</summary>
