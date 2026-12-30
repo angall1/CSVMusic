@@ -38,7 +38,7 @@ def test_restricted_or_rate_limited_error_never_retries(monkeypatch, error):
 	monkeypatch.setattr(downloader, "log", lambda message: None)
 	try:
 		downloader._run_ytdlp_detail([downloader.INTERNAL_YTDLP, "--cookies=secret.txt", "url"])
-	except downloader.AgeRestrictedError:
+	except (downloader.AgeRestrictedError, downloader.VerificationRequired):
 		pass
 	assert len(calls) == 1
 
@@ -135,6 +135,39 @@ def test_format_error_with_restriction_does_not_retry(monkeypatch, restriction):
 	monkeypatch.setattr(downloader, "log", lambda _: None)
 	try:
 		downloader._run_ytdlp_detail([downloader.INTERNAL_YTDLP, "--cookies=x", "url"])
-	except downloader.AgeRestrictedError:
+	except (downloader.AgeRestrictedError, downloader.VerificationRequired):
 		pass
 	assert len(calls) == 1
+
+
+@pytest.mark.parametrize("download", [downloader.download_mp3, downloader.download_m4a, downloader.download_opus])
+@pytest.mark.parametrize("message", ["Sign in to confirm you’re not a bot", "Sign in to confirm you are not a bot"])
+def test_bot_challenge_stops_all_format_and_search_retries(download, message, tmp_path, monkeypatch):
+	calls = []
+	def blocked(args):
+		calls.append(args)
+		return 1, "", "ERROR: " + message
+	monkeypatch.setattr(downloader, "_run_ytdlp_module", blocked)
+	monkeypatch.setattr(downloader, "ytdlp_js_runtime_args", lambda _: [])
+	with pytest.raises(downloader.VerificationRequired):
+		download("test-id", tmp_path, "Test", yt_dlp_bin=downloader.INTERNAL_YTDLP)
+	assert len(calls) == 1
+
+
+def test_challenge_in_public_fallback_is_terminal(monkeypatch):
+	responses = iter([(1, "", "Requested format is not available"), (1, "", "Sign in to confirm you're not a bot")])
+	monkeypatch.setattr(downloader, "_run_ytdlp_module", lambda args: next(responses))
+	with pytest.raises(downloader.VerificationRequired):
+		downloader._run_ytdlp_detail([downloader.INTERNAL_YTDLP, "--cookies", "fake", "test"])
+
+
+def test_verified_retry_does_not_fall_back_to_public(monkeypatch):
+	calls = []
+	def blocked(args):
+		calls.append(args)
+		return 1, "", "Requested format is not available"
+	monkeypatch.setattr(downloader, "_run_ytdlp_module", blocked)
+	with pytest.raises(downloader.DownloadError), downloader.verified_retry():
+		downloader._run_ytdlp_detail([downloader.INTERNAL_YTDLP, "--cookies", "fake", "test"])
+	assert len(calls) == 1
+	assert not downloader._download_notices.single_attempt

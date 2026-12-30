@@ -293,3 +293,73 @@ def test_force_download_rejects_unrelated_title(monkeypatch, tmp_path):
 	worker.run()
 	assert results[0]["skipped"]
 	assert not results[0]["downloaded"]
+
+
+def test_verification_stops_batch_and_limits_retry_to_original_song(monkeypatch, tmp_path):
+	for choice in ("cancel", "blocked", "success"):
+		worker = _pipeline(tmp_path, force_download=True)
+		worker.cookies_file = "original"
+		worker.tracks_override[0].update(title="Test", artists="Artist", preferred_video_id="original-id")
+		worker.tracks_override.append(dict(worker.tracks_override[0], title="Other", preferred_video_id="other-id"))
+		worker.row_indices = [0, 1]
+		calls, prompts, results = [], [], []
+		worker.sig_track_result.connect(lambda row, payload: results.append(payload))
+		monkeypatch.setattr(worker, "_ordered_force_candidates", lambda *args: [{"videoId": "original-id"}, {"videoId": "fallback"}])
+		monkeypatch.setattr(workers, "_track_cover_bytes", lambda *_: None)
+		monkeypatch.setattr(workers, "tag_file", lambda *a, **kw: None)
+		def prompt(request):
+			prompts.append(request)
+			if choice == "cancel":
+				return False
+			request.path.write_text("mock session")
+			return True
+		def operation(vid, folder, base, profile):
+			calls.append(vid)
+			if len(calls) == 1 or choice == "blocked":
+				raise workers.VerificationRequired("YouTube asked for bot verification.")
+			assert worker.cookies_file == str(prompts[0].path)
+			path = folder / "test.mp3"
+			path.write_bytes(b"test")
+			return path
+		monkeypatch.setattr(worker, "_ask_verification", prompt)
+		monkeypatch.setattr(worker, "_download_with_profile", operation)
+		worker.run()
+		assert calls == ["original-id"] * (1 if choice == "cancel" else 2)
+		assert len(prompts) == 1 and not prompts[0].path.exists()
+		assert worker.cookies_file == "original"
+		assert len(results) == 1 and results[0]["downloaded"] == (choice == "success")
+
+
+def test_worker_prompts_on_gui_thread_and_waits_for_confirmation(monkeypatch, tmp_path, qt_application):
+	from PySide6.QtCore import QEventLoop, QTimer, QThread
+	from PySide6.QtWidgets import QWidget
+	from csvmusic.ui import youtube_popup
+	parent = QWidget()
+	worker = _pipeline(tmp_path, force_download=True)
+	worker.setParent(parent)
+	worker.tracks_override[0]["preferred_video_id"] = "test-id"
+	seen = []
+	class Prompt:
+		def __init__(self, owner, retry_path, track_name):
+			seen.append((owner, QThread.currentThread(), retry_path))
+			self.cookie_path = str(retry_path)
+		def exec(self):
+			pathlib.Path(self.cookie_path).write_text("mock session")
+			return 1
+		def deleteLater(self):
+			pass
+	monkeypatch.setattr(youtube_popup, "sign_in_dialog", Prompt)
+	calls = []
+	def operation(*args):
+		calls.append(worker.cookies_file)
+		raise workers.VerificationRequired("blocked")
+	monkeypatch.setattr(worker, "_download_with_profile", operation)
+	loop = QEventLoop()
+	worker.finished.connect(loop.quit)
+	QTimer.singleShot(5000, loop.quit)
+	worker.start()
+	loop.exec()
+	assert worker.wait(1000)
+	assert len(seen) == 1 and seen[0][:2] == (parent, qt_application.thread())
+	assert calls == [None, str(seen[0][2])]
+	assert not seen[0][2].exists()

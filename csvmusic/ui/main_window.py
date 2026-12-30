@@ -379,7 +379,7 @@ class MainWindow(QMainWindow):
 				families = QFontDatabase.applicationFontFamilies(font_id)
 				if families:
 					font_candidate = families[0]
-		self._retro_font_family = font_candidate if font_candidate in QFontDatabase().families() else "Tahoma"
+		self._retro_font_family = font_candidate if font_candidate in QFontDatabase.families() else "Tahoma"
 		self._readable_font_family = self._pick_readable_font_family()
 		self._default_pt = max(self.font().pointSize(), 9)
 		self._root_widget = root
@@ -1324,7 +1324,7 @@ class MainWindow(QMainWindow):
 		return max(1, int(round(value * self._scale)))
 
 	def _pick_readable_font_family(self) -> str:
-		families = set(QFontDatabase().families())
+		families = set(QFontDatabase.families())
 		for candidate in ("Segoe UI", "Tahoma", "Verdana", "Arial", self.font().family()):
 			if candidate in families:
 				return candidate

@@ -97,13 +97,11 @@ def test_scan_rewinds_for_internal_gaps_and_bounds_retries(monkeypatch):
 		_metadata_gap_positions=lambda: [], _stalled_safety_limit=lambda: 80,
 		_iteration_safety_limit=lambda: 300, _append_rendered_tracks=Mock(), _finish=Mock(),
 	)
-	for attempt in (1, 2):
-		scan.stalled = 80
-		module.SpotifyPublicScrapeDialog._capture_finished(scan, {"tracks": []})
-		assert scan.recovery_passes == attempt
-		assert scan.rewind_pending and scan.next_should_scroll
-		assert len(scan.tracks) == 415
-		scan._finish.assert_not_called()
+	module.SpotifyPublicScrapeDialog._capture_finished(scan, {"tracks": []})
+	assert scan.recovery_passes == 1
+	assert scan.rewind_pending and scan.next_should_scroll
+	assert len(scan.tracks) == 415
+	scan._finish.assert_not_called()
 	scan.stalled = 80
 	module.SpotifyPublicScrapeDialog._capture_finished(scan, {"tracks": []})
 	scan._finish.assert_called_once()
@@ -149,4 +147,44 @@ def test_sign_in_wall_explains_private_playlists_and_recovery(qt_application):
 	assert "make it public" in message
 	assert "Add CSV" in message
 	assert "YouTube account does not grant access" in message
+	scan.dispose()
+
+
+def test_spotify_header_settles_from_108_to_107():
+	from csvmusic.ui.spotify_public_scrape import confirmed_playlist_total
+	tracks = [{"position": i} for i in range(1, 108)]
+	result = {"reportedTotal": 107, "gridRows": 108}
+	pending = (None, 0)
+	for expected in (108, 108, 107):
+		total, pending = confirmed_playlist_total(108, result, tracks, (106, 107), pending)
+		assert total == expected
+	for rows, visible, override in (
+		(tracks[1:], (107,), {}),
+		(tracks + [{"position": 108}], (107,), {}),
+		(tracks, (106,), {}),
+		(tracks, (107,), {"gridRows": 109}),
+		(tracks, (107,), {"signInWall": True}),
+		(tracks[:-1] + [{"position": 106}], (107,), {}),
+	):
+		assert confirmed_playlist_total(108, {**result, **override}, rows, visible, (107, 2)) == (108, (None, 0))
+
+def test_stale_total_does_not_rewind_or_mark_complete(qt_application):
+	from csvmusic.ui.spotify_public_scrape import SpotifyPublicScrapeDialog
+	scan = SpotifyPublicScrapeDialog()
+	scan.running = True
+	scan.reported_total = 108
+	scan.tracks = {f"{i}:song{i}": {"position": i, "id": f"song{i}", "title": "Song", "artists": "Artist", "album": "Album", "cover_url": "art"} for i in range(1, 108)}
+	scan.last_visible_positions = (107,)
+	results = []
+	scan.scrape_finished.connect(results.append)
+	for _ in range(8):
+		scan.capture_requested_scroll = scan.next_should_scroll
+		scan._capture_finished({"tracks": [dict(scan.tracks["107:song107"], artists=["Artist"])], "reportedTotal": 108, "gridRows": 109})
+		if results:
+			break
+	assert len(results) == 1
+	assert not results[0]["complete"]
+	assert len(results[0]["tracks"]) == 107
+	assert results[0]["reported_total"] == 108
+	assert scan.recovery_passes == 0
 	scan.dispose()

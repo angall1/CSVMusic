@@ -120,24 +120,47 @@ def title_matches(track: Dict, cand: Dict) -> bool:
 
 
 
-def artist_matches(track: Dict, cand: Dict) -> bool:
-	"""Artist evidence is mandatory; a title or an official badge is insufficient."""
-	wanted_raw = _toks(track.get("artists") or "")
+def _lead_artist(artists: str) -> str:
+	# Preserve conjunctions in band names. A comma followed by a conjunction
+	# inside a name (Earth, Wind & Fire) is ambiguous without structured credits.
+	parts = re.split(r"\s*(?:[,;]|\b(?:feat\.?|ft\.?|featuring)\s+)\s*", artists, flags=re.I)
+	if len(parts) < 2 or not parts[1] or re.search(r"&|\band\b", parts[1], re.I):
+		return ""
+	return parts[0].strip()
+
+
+def _artist_evidence(track: Dict, cand: Dict) -> int:
+	"""Return 2 for full credits, 1 for exact lead and title, 0 otherwise."""
+	artists = track.get("artists") or ""
+	lead = _lead_artist(artists)
+	wanted_raw = _toks(re.sub(r"\b(?:feat|ft|featuring)\.?\s+", " ", artists, flags=re.I))
 	actual_raw = _toks(_candidate_artist_text(cand))
 	wanted = wanted_raw - {"the", "and"} or wanted_raw
 	actual = actual_raw - {"the", "and", "topic", "official", "vevo"} or actual_raw
-	if not wanted or not actual:
-		return False
-	# Reject impersonating catalog artists such as "The Clash Tribute Band".
-	if (actual & {"tribute", "karaoke", "soundalike"}) - wanted:
-		return False
-	# A guest listed in an explicit feature credit may be absent from the
-	# catalog's artist field. Require primary artist evidence as well, so a
-	# cover channel cannot gain identity just by mentioning the original.
-	if wanted & actual:
-		credits = re.findall(r"(?:\(|\[|\s)(?:feat\.?|ft\.?|featuring|with)\s+([^\)\]]+)", str(cand.get("title") or ""), flags=re.I)
-		actual |= _toks(" ".join(credits)) - {"the", "and"}
-	return _overlap_ratio(wanted, actual) >= 0.8
+	if not wanted or not actual or (actual & {"tribute", "karaoke", "soundalike"}) - wanted:
+		return 0
+	primary = _toks(lead) - {"the", "and"} or _toks(lead)
+	if primary and not primary <= actual:
+		return 0
+	title = str(cand.get("title") or "")
+	# Bare "with" is ordinary title text in songs like A Horse with No Name.
+	# Only treat it as a credit inside parentheses or brackets.
+	credits = re.findall(r"(?:[\(\[]\s*(?:feat\.?|ft\.?|featuring|with)|\s(?:feat\.?|ft\.?|featuring))\s+([^\)\]]+)", title, flags=re.I)
+	credited = actual | (_toks(" ".join(credits)) - {"the", "and"}) if wanted & actual else actual
+	if _overlap_ratio(wanted, credited) >= 0.8:
+		return 2
+	if not primary or actual != primary or credits:
+		return 0
+	wanted_title = _identity_title(track.get("title") or "")
+	if not wanted_title or _identity_title(title) != wanted_title:
+		return 0
+	if (_candidate_version_markers(cand) ^ _version_markers(track.get("title") or "")) - {"remaster"}:
+		return 0
+	return 1
+
+
+def artist_matches(track: Dict, cand: Dict) -> bool:
+	return bool(_artist_evidence(track, cand))
 
 
 def identity_matches(track: Dict, cand: Dict) -> bool:
@@ -262,6 +285,15 @@ def _score(track: Dict, cand: Dict) -> float:
 	if cand.get("source") == "videos" and sp_s <= 0 and 0 < yt_s <= SHORT_TRACK_MAX_SECONDS:
 		# Without a reference duration, a short promotional clip is not a safe replacement.
 		total = min(total, 0.39)
+	if _artist_evidence(track, cand) == 1:
+		# A missing guest is safe for automatic selection only with corroboration.
+		album = _norm_text(track.get("album") or "")
+		if sp_s and yt_s:
+			if abs(sp_s - yt_s) > 6:
+				return min(total, 0.39)
+		elif not album or album != _norm_text(_candidate_album_text(cand)):
+			return min(total, 0.39)
+		return min(total, 0.84)
 	return min(total, 0.99)
 
 def _clean_title_artist(title: str, artists: str) -> str:
@@ -305,6 +337,10 @@ def _query_variants(track: Dict) -> List[str]:
 	variants.append(base)
 	if clean != base:
 		variants.append(clean)
+
+	lead = _lead_artist(artists)
+	if lead:
+		variants.append(_clean_title_artist(clean_title or base_title, lead))
 
 	# Swap common conjunction styles
 	if "&" in base:
@@ -399,13 +435,13 @@ def _rank_candidates(
 		item["version_markers"] = sorted(_candidate_version_markers(cand))
 		scored.append(item)
 
-	def priority(candidate: Dict) -> tuple[int, int, int, float, int]:
+	def priority(candidate: Dict) -> tuple[int, int, int, int, float, int]:
 		score = float(candidate.get("score", 0.0) or 0.0)
 		is_music = 1 if candidate.get("source") == "music" else 0
 		# Prefer a confidently matching YouTube Music song over a regular
 		# YouTube video. Below the confidence threshold, relevance still wins
 		# so a poor music result cannot displace a usable video fallback.
-		return (int(identity_matches(track, candidate)), 1 if score >= CONFIDENCE_MIN else 0, is_music if score >= CONFIDENCE_MIN else 0, score, is_music)
+		return (int(identity_matches(track, candidate)), 1 if score >= CONFIDENCE_MIN else 0, _artist_evidence(track, candidate) if score >= CONFIDENCE_MIN else 0, is_music if score >= CONFIDENCE_MIN else 0, score, is_music)
 
 	return sorted(scored, key=priority, reverse=True)
 

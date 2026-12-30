@@ -27,3 +27,18 @@ def test_redownload_same_name_order_and_size(tmp_path, monkeypatch):
 	assert (device.root / "CSVMusic" / "Mix" / source.name).read_bytes() == b"256 kbps"
 	assert sync.device_playlist_state(playlist, sync.list_device_playlists(device)[0], new) == "CURRENT"
 	assert sync.sync_mass_storage(device, library, progress).tracks_reused == 1
+
+
+def test_failed_copy_keeps_previous_track(tmp_path, monkeypatch):
+	import pytest
+	source = tmp_path / "source.mp3"
+	target = tmp_path / "target.mp3"
+	source.write_bytes(b"new version")
+	target.write_bytes(b"original")
+	def corrupt(source, destination):
+		destination.write_bytes(b"bad version")
+	monkeypatch.setattr(sync.shutil, "copy2", corrupt)
+	with pytest.raises(OSError, match="did not verify"):
+		sync._copy_verified(source, target)
+	assert target.read_bytes() == b"original"
+	assert set(tmp_path.iterdir()) == {source, target}

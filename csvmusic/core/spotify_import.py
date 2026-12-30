@@ -80,7 +80,7 @@ def parse_spotify_source(value: str, *, expected_type: str | None = None) -> Spo
 	return SpotifySource(source_type, source_id)
 
 
-def fetch_spotify_playlist(value: str, *, timeout: int = 20, session: requests.Session | None = None) -> SpotifyPlaylist:
+def fetch_spotify_playlist(value: str, *, timeout: int = 20, session: requests.Session | None = None, retry_partial: bool = True) -> SpotifyPlaylist:
 	source = parse_spotify_source(value)
 	url = f"https://open.spotify.com/{source.type}/{source.id}"
 	client = session or requests.Session()
@@ -102,7 +102,7 @@ def fetch_spotify_playlist(value: str, *, timeout: int = 20, session: requests.S
 			result = embed_result
 		elif embed_result and not result.cover_url:
 			result.cover_url = embed_result.cover_url
-		if not result.warning:
+		if not retry_partial or not result.warning:
 			return result
 		if last_result is None or len(result.tracks) >= len(last_result.tracks):
 			last_result = result

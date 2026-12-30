@@ -105,3 +105,13 @@ def test_multi_playlist_rejects_folder_name_collision(tmp_path):
 	path.write_text("Playlist name,Track name,Artist name\nMix,One,Artist\nmix,Two,Artist\n", encoding="utf-8")
 	with pytest.raises(ValueError, match="same output folder"):
 		load_csv(path)
+
+
+def test_semicolon_csv_preserves_text_and_empty_playlist(tmp_path):
+	path = tmp_path / "Mix.csv"
+	path.write_text('Track name;Artist name;Playlist name;Duration (ms)\n"One, Two";NA;;1500\n003;ABC;;2000\n', encoding="utf-8-sig")
+	df = load_csv(path)
+	assert df["Track name"].tolist() == ["One, Two", "003"]
+	assert df["Artist name"].tolist() == ["NA", "ABC"]
+	assert df["Playlist name"].tolist() == ["Mix", "Mix"]
+	assert df["Duration (ms)"].tolist() == [1500, 2000]

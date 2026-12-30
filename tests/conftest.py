@@ -18,6 +18,8 @@ def qt_application():
 		yield None
 		return
 	app = QApplication.instance() or QApplication([])
+	from csvmusic.ui.windows_accessibility import initialize_accessibility
+	initialize_accessibility()
 	yield app
 	for widget in app.topLevelWidgets():
 		widget.close()

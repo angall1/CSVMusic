@@ -37,3 +37,17 @@ def test_qt_logging_hides_only_icc_warnings_and_preserves_existing_rules() -> No
 	configure_qt_logging(environment)
 
 	assert environment["QT_LOGGING_RULES"] == "qt.webenginecontext.debug=true;qt.gui.icc.warning=false"
+
+
+def test_windows_startup_handles_ui_automation() -> None:
+	import subprocess
+	import sys
+	import pytest
+	if sys.platform != "win32":
+		pytest.skip("Windows UI Automation only")
+	result = subprocess.run(
+		[sys.executable, "-B", "-X", "faulthandler", "-m", "csvmusic", "--smoke-test"],
+		capture_output=True, timeout=30,
+	)
+	assert result.returncode == 0, result.stderr
+	assert b"0x8001010d" not in result.stderr.lower()

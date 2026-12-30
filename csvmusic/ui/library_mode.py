@@ -1016,8 +1016,8 @@ class LibrarySettingsDialog(QDialog):
 		QMessageBox.information(self, "YouTube cookie file check", message)
 
 	def _connect_youtube(self) -> None:
-		from csvmusic.ui.youtube_popup import YouTubePopupDialog
-		dialog = YouTubePopupDialog(self)
+		from csvmusic.ui.youtube_popup import sign_in_dialog
+		dialog = sign_in_dialog(self)
 		if dialog.exec() == QDialog.Accepted and dialog.cookie_path:
 			self.cookies_file.setText(dialog.cookie_path)
 			self.use_cookies.setChecked(True)

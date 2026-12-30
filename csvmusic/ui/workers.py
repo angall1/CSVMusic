@@ -1,6 +1,9 @@
 # tabs only
 from csvmusic.ui.ipod_profiles import COVER_SIZES
-from PySide6.QtCore import QObject, Signal, QThread
+from PySide6.QtCore import QObject, Signal, QThread, Slot
+from dataclasses import dataclass, field
+import tempfile
+import threading
 import pathlib, traceback, time, random
 import subprocess
 import json
@@ -17,7 +20,7 @@ from csvmusic.core.ytmusic_match import find_best, more_candidates, title_matche
 from csvmusic.core.downloader import (
 	download_m4a, download_mp3, download_opus, tag_file, yt_thumbnail_bytes, cover_art_url_bytes, write_m3u, sanitize_name,
 	youtube_batch_mitigation, build_ytdlp_mitigation_args, detect_youtube_risk,
-	YOUTUBE_MITIGATION_NONE, YOUTUBE_MITIGATION_AGGRESSIVE, YouTubeMitigationProfile, AgeRestrictedError
+	YOUTUBE_MITIGATION_NONE, YOUTUBE_MITIGATION_AGGRESSIVE, YouTubeMitigationProfile, AgeRestrictedError, VerificationRequired, verified_retry
 )
 from csvmusic.core.paths import ytdlp_path as _resolve_ytdlp, INTERNAL_YTDLP
 from csvmusic.core.subprocess_env import subprocess_kwargs
@@ -149,7 +152,75 @@ def _run_yt_dlp_command(cmd: list[str], *, timeout: int) -> subprocess.Completed
 		**subprocess_kwargs()
 	)
 
-class PipelineWorker(QThread):
+@dataclass
+class _VerificationRequest:
+	title: str
+	path: pathlib.Path
+	finished: threading.Event = field(default_factory=threading.Event)
+	accepted: bool = False
+
+
+class _DownloadThread(QThread):
+	verification_requested = Signal(object)
+
+	def __init__(self, parent=None):
+		super().__init__(parent)
+		self.verification_seen = False
+		self.verification_requested.connect(self._show_verification)
+
+	@Slot(object)
+	def _show_verification(self, request: _VerificationRequest) -> None:
+		# QThread objects live on the creator (GUI) thread.
+		try:
+			from csvmusic.ui.youtube_popup import sign_in_dialog
+			if getattr(self, "_stop", False) or self.isInterruptionRequested():
+				return
+			dialog = sign_in_dialog(self.parent(), retry_path=request.path, track_name=request.title)
+			try:
+				request.accepted = bool(dialog.exec() and dialog.cookie_path)
+			finally:
+				dialog.deleteLater()
+		finally:
+			request.finished.set()
+
+	def _ask_verification(self, request: _VerificationRequest) -> bool:
+		if self.parent() is None or getattr(self, "_stop", False) or self.isInterruptionRequested():
+			return False
+		self.verification_requested.emit(request)
+		request.finished.wait()
+		return request.accepted and not getattr(self, "_stop", False) and not self.isInterruptionRequested()
+
+	def _with_verification(self, title, operation):
+		try:
+			return operation()
+		except VerificationRequired:
+			self.verification_seen = True
+		try:
+			return self._retry_verified(title, operation)
+		except VerificationRequired:
+			raise
+		except Exception as exc:
+			raise VerificationRequired("Could not complete the verification step. Automatic retries stopped.") from exc
+
+	def _retry_verified(self, title, operation):
+		with tempfile.TemporaryDirectory(prefix="csvmusic-verify-") as folder:
+			request = _VerificationRequest(title, pathlib.Path(folder) / "session.txt")
+			if not self._ask_verification(request) or not request.path.is_file():
+				raise VerificationRequired("YouTube verification required. No retry was made.")
+			original = self.cookies_file
+			try:
+				self.cookies_file = str(request.path)
+				with verified_retry():
+					return operation()
+			except VerificationRequired as exc:
+				raise VerificationRequired("YouTube still requires verification. No more retries.") from exc
+			except Exception as exc:
+				raise VerificationRequired(f"Single retry failed: {str(exc).replace(str(request.path), '[temporary session]')}") from exc
+			finally:
+				self.cookies_file = original
+
+
+class PipelineWorker(_DownloadThread):
 	sig_log = Signal(str)                       # log strings
 	sig_warning = Signal(str)                   # warning dialog text
 	sig_total = Signal(int)                     # total tracks queued
@@ -521,15 +592,17 @@ class PipelineWorker(QThread):
 								self._attempt_status_text(candidate, attempt_idx, len(candidate_sequence))
 							)
 						try:
-							fp = self._download_with_profile(vid, dest_dir, base, self._mitigation)
+							fp = self._with_verification(f"{artists} — {title}", lambda: self._download_with_profile(vid, dest_dir, base, self._mitigation))
 							self.sig_row_status.emit(row_idx, "Tagging…")
 							cover = _track_cover_bytes(t, vid)
 							tag_file(fp, t, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art), trim_borders=bool(self.legacy_options.get("enabled")))
 							payload["match"] = candidate
 							break
-						except AgeRestrictedError:
+						except (AgeRestrictedError, VerificationRequired):
 							raise
 						except Exception as candidate_exc:
+							if self.verification_seen:
+								raise
 							last_err = str(candidate_exc)
 					if fp is None:
 						raise RuntimeError(last_err or "Download failed.")
@@ -540,7 +613,7 @@ class PipelineWorker(QThread):
 					done_tracks.append(t)
 				except Exception as e:
 					err = str(e)
-					risk_reason = detect_youtube_risk(err)
+					risk_reason = None if self.verification_seen else detect_youtube_risk(err)
 					retried = False
 					if risk_reason and self._mitigation.label != YOUTUBE_MITIGATION_AGGRESSIVE.label:
 						self._apply_mitigation(YOUTUBE_MITIGATION_AGGRESSIVE, risk_reason)
@@ -557,15 +630,17 @@ class PipelineWorker(QThread):
 										self._attempt_status_text(candidate, attempt_idx, len(candidate_sequence), safe_mode=True)
 									)
 								try:
-									fp = self._download_with_profile(vid, dest_dir, base, self._mitigation)
+									fp = self._with_verification(f"{artists} — {title}", lambda: self._download_with_profile(vid, dest_dir, base, self._mitigation))
 									self.sig_row_status.emit(row_idx, "Tagging…")
 									cover = _track_cover_bytes(t, vid)
 									tag_file(fp, t, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art), trim_borders=bool(self.legacy_options.get("enabled")))
 									payload["match"] = candidate
 									break
-								except AgeRestrictedError:
+								except (AgeRestrictedError, VerificationRequired):
 									raise
 								except Exception as retry_candidate_exc:
+									if self.verification_seen:
+										raise
 									last_retry_err = str(retry_candidate_exc)
 							if fp is None:
 								raise RuntimeError(last_retry_err or "Download failed.")
@@ -598,6 +673,8 @@ class PipelineWorker(QThread):
 						self.sig_log.emit(f"[warn] Low YouTube source bitrate: {title} — {quality['codec']} ~{quality['kbps']} kbps")
 						self.sig_row_status.emit(row_idx, "Downloaded — low quality")
 				self.sig_track_result.emit(row_idx, payload)
+				if self.verification_seen:
+					break
 				if not self._stop and idx < total - 1:
 					time.sleep(self._track_pause_s())
 				time.sleep(0.02)
@@ -605,6 +682,8 @@ class PipelineWorker(QThread):
 			msg = "All tasks finished."
 			if self._stop:
 				msg = "Stopped (partial results saved)."
+			elif self.verification_seen:
+				msg = error_msg or "Verified retry finished. Only the affected song was retried."
 			elif search_abort_reason:
 				msg = f"Stopped because search is unavailable. {search_abort_reason}"
 			self.sig_done.emit(msg, done_tracks, skipped_tracks, failed_tracks)
@@ -613,7 +692,7 @@ class PipelineWorker(QThread):
 
 
 
-class SingleDownloadWorker(QThread):
+class SingleDownloadWorker(_DownloadThread):
 	sig_status = Signal(int, str)
 	sig_finished = Signal(int, dict)
 
@@ -656,6 +735,24 @@ class SingleDownloadWorker(QThread):
 		finally:
 			take_download_notices()
 
+	def _fetch_file(self, vid, dest_dir, base):
+		if self.cookies_file:
+			cookies_args = ["--cookies", self.cookies_file]
+		elif self.cookies_browser:
+			cookies_args = ["--cookies-from-browser", self.cookies_browser]
+		else:
+			cookies_args = None
+		if self.fmt == "m4a":
+			return download_m4a(
+				vid, dest_dir, base, yt_dlp_bin=self.yt_dlp_path, ffmpeg_bin=self.ffmpeg_path_override,
+				extra_yt_dlp_args=cookies_args, audio_processing=self.audio_processing,
+				disable_aac_pns=self.disable_aac_pns,
+			)
+		elif self.fmt == "opus":
+			return download_opus(vid, dest_dir, base, yt_dlp_bin=self.yt_dlp_path, ffmpeg_bin=self.ffmpeg_path_override, extra_yt_dlp_args=cookies_args)
+		else:
+			return download_mp3(vid, dest_dir, base, yt_dlp_bin=self.yt_dlp_path, ffmpeg_bin=self.ffmpeg_path_override, extra_yt_dlp_args=cookies_args, audio_processing=self.audio_processing, mp3_quality=self.mp3_quality, cbr_bitrate_kbps=_legacy_cbr_bitrate(self.legacy_options), force_lr_stereo=self.force_lr_stereo)
+
 	def _run_download(self):
 		try:
 			safe_playlist = sanitize_name(self.playlist_name) or "Playlist"
@@ -665,22 +762,7 @@ class SingleDownloadWorker(QThread):
 			base = track_filename_base(self.track)
 			vid = self.match.get("videoId")
 			self.sig_status.emit(self.row_idx, f"Downloading ({self.fmt})…")
-			if self.cookies_file:
-				cookies_args = ["--cookies", self.cookies_file]
-			elif self.cookies_browser:
-				cookies_args = ["--cookies-from-browser", self.cookies_browser]
-			else:
-				cookies_args = None
-			if self.fmt == "m4a":
-				fp = download_m4a(
-					vid, dest_dir, base, yt_dlp_bin=self.yt_dlp_path, ffmpeg_bin=self.ffmpeg_path_override,
-					extra_yt_dlp_args=cookies_args, audio_processing=self.audio_processing,
-					disable_aac_pns=self.disable_aac_pns,
-				)
-			elif self.fmt == "opus":
-				fp = download_opus(vid, dest_dir, base, yt_dlp_bin=self.yt_dlp_path, ffmpeg_bin=self.ffmpeg_path_override, extra_yt_dlp_args=cookies_args)
-			else:
-				fp = download_mp3(vid, dest_dir, base, yt_dlp_bin=self.yt_dlp_path, ffmpeg_bin=self.ffmpeg_path_override, extra_yt_dlp_args=cookies_args, audio_processing=self.audio_processing, mp3_quality=self.mp3_quality, cbr_bitrate_kbps=_legacy_cbr_bitrate(self.legacy_options), force_lr_stereo=self.force_lr_stereo)
+			fp = self._with_verification(base, lambda: self._fetch_file(vid, dest_dir, base))
 			self.sig_status.emit(self.row_idx, "Tagging…")
 			cover = _track_cover_bytes(self.track, vid)
 			tag_file(fp, self.track, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art), trim_borders=bool(self.legacy_options.get("enabled")))

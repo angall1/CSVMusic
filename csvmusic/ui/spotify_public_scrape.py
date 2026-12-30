@@ -108,6 +108,9 @@ _CAPTURE_SCRIPT = r"""
 	return JSON.stringify({
 		tracks,
 		trackLinks: trackLinks.length,
+		atEnd: !!tracklist && tracklist.getBoundingClientRect().bottom <=
+			(candidates[0]?.getBoundingClientRect().bottom ?? window.innerHeight) + 2,
+		gridRows: Number(tracklist?.getAttribute('aria-rowcount')) || null,
 		scrollers: candidates.length,
 		title: document.title,
 		playlistName: (playlistHeading?.textContent || '').trim(),
@@ -128,7 +131,7 @@ class SpotifyBaselineWorker(QThread):
 
 	def run(self) -> None:
 		try:
-			playlist = fetch_spotify_playlist(self.url)
+			playlist = fetch_spotify_playlist(self.url, retry_partial=False)
 		except Exception as exc:
 			self.finished_baseline.emit(False, None, str(exc))
 		else:
@@ -207,6 +210,19 @@ def recover_single_missing_position(captured: list[dict], existing: dict[str, di
 		recovered = next(iter(unique.values()))
 		recovered["position"] = missing[0]
 	return captured
+
+
+def confirmed_playlist_total(high: int | None, result: dict, tracks: list[dict], visible: tuple, pending: tuple) -> tuple:
+	"""Spotify can revise the header and grid down after loading the last block."""
+	total = _safe_position(result.get("reportedTotal"))
+	if not high or not total or total >= high or result.get("gridRows") != total + 1:
+		return high, (None, 0)
+	# The grid includes its header. Never truncate a captured row or hide gaps.
+	if (result.get("signInWall") or total not in visible or len(tracks) != total
+			or {row.get("position") for row in tracks} != set(range(1, total + 1))):
+		return high, (None, 0)
+	count = pending[1] + 1 if pending[0] == total else 1
+	return (total if count >= 3 else high), (total, count)
 
 
 def metadata_gap_positions(tracks: list[dict], playlist_cover_url: str | None, reported_total: int | None = None) -> list[int]:
@@ -338,6 +354,7 @@ class SpotifyPublicScrapeDialog(QDialog):
 		self.playlist_id = source.id
 		self.finish_emitted = False
 		self.tracks.clear()
+		self.pending_total = (None, 0)
 		self.baseline_count = 0
 		self.reported_total = None
 		self.playlist_name = "Spotify Playlist"
@@ -499,20 +516,31 @@ class SpotifyPublicScrapeDialog(QDialog):
 						existing[field] = track[field]
 		added = len(self.tracks) - before
 		visible_positions = tuple(sorted({track["position"] for track in captured_tracks if track.get("position")}))
+		self.reported_total, self.pending_total = confirmed_playlist_total(
+			self.reported_total, result, list(self.tracks.values()), visible_positions,
+			getattr(self, "pending_total", (None, 0)),
+		)
 		moved = bool(visible_positions and visible_positions != self.last_visible_positions)
 		self.last_visible_positions = visible_positions
 		new_ids = list(self.tracks.keys())[before:]
+		positions = {track["position"] for track in self.tracks.values() if track.get("position")}
+		last = max(positions, default=0)
+		# A shorter contiguous list is not evidence that we skipped a block.
+		tail_only = bool(self.reported_total and 0 < last < self.reported_total
+			and len(positions) == last and visible_positions and visible_positions[-1] == last
+			and (result.get("atEnd") or self.reported_total - last <= 2))
+		if added or moved:
+			self.stalled = 0
 		if self.capture_requested_scroll:
 			# The following passes hold position until Spotify renders new IDs.
 			self.next_should_scroll = False
 		else:
 			if added or moved:
-				self.stalled = 0
 				self.next_should_scroll = True
 			else:
 				self.stalled += 1
 				# Nudge again if this position never produces a new virtualized block.
-				self.next_should_scroll = self.stalled % 8 == 0
+				self.next_should_scroll = self.stalled % (2 if tail_only else 8) == 0
 		self.iteration += 1
 		next_delay_ms = jittered_scroll_delay_ms(self.base_scroll_interval_ms)
 		self.timer.setInterval(next_delay_ms)
@@ -538,18 +566,17 @@ class SpotifyPublicScrapeDialog(QDialog):
 			f"verification waits {self.stalled}; {mode}."
 		)
 		metadata_gaps = self._metadata_gap_positions()
-		if self.reported_total and len(self.tracks) >= self.reported_total and not metadata_gaps:
+		if self.reported_total and len(positions) == self.reported_total and last == self.reported_total and not metadata_gaps:
 			self._finish(f"Success: captured all {self.reported_total} reported tracks.")
-		elif self.stalled >= self._stalled_safety_limit():
-			positions = {track.get("position") for track in self.tracks.values()}
-			missing = [position for position in range(1, (self.reported_total or 0) + 1) if position not in positions]
-			if missing and self.recovery_passes < 2:
+		elif self.stalled >= (4 if tail_only else self._stalled_safety_limit()):
+			missing = [position for position in range(1, last) if position not in positions]
+			if missing and not self.recovery_passes and not result.get("signInWall"):
 				self.recovery_passes += 1
 				self.rewind_pending = True
 				self.next_should_scroll = True
 				self.stalled = 0
 				self.iteration = 0
-				self.status.setText(f"Rechecking {len(missing)} missing tracks with smaller scroll steps (pass {self.recovery_passes}/2)...")
+				self.status.setText(f"Rechecking {len(missing)} missing tracks with smaller scroll steps...")
 				log(f"spotify_public_scrape session={self.session_id} event=recovery pass={self.recovery_passes} missing_positions={missing}")
 				return
 			wall = (
@@ -560,7 +587,8 @@ class SpotifyPublicScrapeDialog(QDialog):
 				"Connecting a YouTube account does not grant access to Spotify playlists."
 			) if result.get("signInWall") else ""
 			metadata_note = f" {len(metadata_gaps)} tracks still have incomplete album metadata." if metadata_gaps else ""
-			self._finish(f"No new public rows appeared. Captured {len(self.tracks)} tracks.{metadata_note}{wall}")
+			reported = f" of {self.reported_total} reported" if self.reported_total else ""
+			self._finish(f"No new public rows appeared. Captured {len(positions)}{reported} tracks.{metadata_note}{wall}")
 		elif self.iteration >= self._iteration_safety_limit():
 			self._finish(f"Reached the safety limit. Captured {len(self.tracks)} tracks.")
 

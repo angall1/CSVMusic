@@ -37,6 +37,7 @@ def _read_csv_robust(path: pathlib.Path) -> pd.DataFrame:
 	Try a few reasonable ways to read the CSV (handles BOM, comma/semicolon, fallback engine).
 	"""
 	errs = []
+	fallback = None
 	for kwargs in (
 		{"encoding": None, "sep": ","},
 		{"encoding": "utf-8-sig", "sep": ","},
@@ -46,9 +47,16 @@ def _read_csv_robust(path: pathlib.Path) -> pd.DataFrame:
 		{"encoding": "utf-8-sig", "sep": ",", "engine": "python"},
 	):
 		try:
-			return pd.read_csv(path, **kwargs)
+			frame = pd.read_csv(path, dtype=str, keep_default_na=False, **kwargs)
+			# A wrong separator can parse successfully as a single column.
+			if {"Track name", "Artist name"}.issubset(_normalize_headers(frame).columns):
+				return frame
+			if fallback is None:
+				fallback = frame
 		except Exception as e:
 			errs.append(f"{kwargs}: {e}")
+	if fallback is not None:
+		return fallback
 	raise ValueError("Failed to read CSV with multiple strategies:\n" + "\n".join(errs))
 
 def _normalize_headers(df: pd.DataFrame) -> pd.DataFrame:

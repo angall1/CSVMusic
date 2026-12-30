@@ -407,3 +407,16 @@ def test_retry_keeps_best_partial_result(monkeypatch):
 	monkeypatch.setattr(module, "_fetch_embed_source_page", lambda *args: None)
 	monkeypatch.setattr(module.time, "sleep", lambda *args: None)
 	assert len(module.fetch_spotify_playlist("37i9dQZF1DXcBWIGoYBM5M").tracks) == 2
+
+
+def test_browser_baseline_uses_partial_result_without_refetching(monkeypatch):
+	from unittest.mock import Mock
+	from csvmusic.core import spotify_import as module
+	partial = module.SpotifyPlaylist("id", "Mix", [{}], warning="partial")
+	page = Mock(return_value=partial)
+	embed = Mock(return_value=None)
+	monkeypatch.setattr(module, "_fetch_spotify_source_page", page)
+	monkeypatch.setattr(module, "_fetch_embed_source_page", embed)
+	assert module.fetch_spotify_playlist("37i9dQZF1DXcBWIGoYBM5M", retry_partial=False) is partial
+	page.assert_called_once()
+	embed.assert_called_once()

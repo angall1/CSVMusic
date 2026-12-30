@@ -172,9 +172,13 @@ def _copy_verified(source: pathlib.Path, destination: pathlib.Path) -> bool:
 	destination.parent.mkdir(parents=True, exist_ok=True)
 	if destination.is_file() and destination.stat().st_size == source.stat().st_size and _file_digest(destination) == _file_digest(source):
 		return False
-	shutil.copy2(source, destination)
-	if destination.stat().st_size != source.stat().st_size or _file_digest(destination) != _file_digest(source):
-		raise OSError(f"Copied file did not verify: {destination}")
+	# Keep the previous track playable until its replacement verifies.
+	with tempfile.TemporaryDirectory(dir=destination.parent, prefix=".csvmusic-") as folder:
+		staged = pathlib.Path(folder) / "track"
+		shutil.copy2(source, staged)
+		if staged.stat().st_size != source.stat().st_size or _file_digest(staged) != _file_digest(source):
+			raise OSError(f"Copied file did not verify: {destination}")
+		os.replace(staged, destination)
 	return True
 
 
@@ -203,7 +207,10 @@ def sync_mass_storage(device: PortableDevice, library: dict, progress: ProgressC
 			completed += 1
 			progress(completed, total, f"{name}: {track.get('artists', '')} - {track.get('title', '')}")
 		playlist_path = playlists_root / f"{folder_name}.m3u8"
-		playlist_path.write_text("\n".join(entries) + "\n", encoding="utf-8")
+		with tempfile.TemporaryDirectory(dir=playlists_root, prefix=".csvmusic-") as folder_path:
+			staged = pathlib.Path(folder_path) / "playlist"
+			staged.write_text("\n".join(entries) + "\n", encoding="utf-8")
+			os.replace(staged, playlist_path)
 	return SyncResult(len(ready), copied, reused, tuple(skipped))
 
 

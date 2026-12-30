@@ -61,6 +61,29 @@ _YOUTUBE_EXTREME_BATCH_THRESHOLD = 500
 class DownloadError(Exception): pass
 
 
+class VerificationRequired(DownloadError):
+	"""Stop all automated attempts until the user verifies with YouTube."""
+
+
+def is_verification_required(message: str) -> bool:
+	text = " ".join(message.lower().replace("’", "'").split())
+	return any(marker in text for marker in (
+		"confirm you're not a bot", "confirm you are not a bot",
+		"verify you're not a bot", "verify you are not a bot", "youtube asked for bot verification",
+	))
+
+
+@contextlib.contextmanager
+def verified_retry():
+	"""Limit a user-approved retry to one request without public fallbacks."""
+	previous = getattr(_download_notices, "single_attempt", False)
+	_download_notices.single_attempt = True
+	try:
+		yield
+	finally:
+		_download_notices.single_attempt = previous
+
+
 class AgeRestrictedError(DownloadError):
 	"""The selected video needs an eligible authenticated YouTube session."""
 
@@ -199,10 +222,8 @@ def _summarize_tool_output(stderr: str, stdout: str, *, using_cookies: bool = Fa
 		return age_restriction_message(using_cookies=using_cookies)
 	if "http error 429" in lower_full or "too many requests" in lower_full:
 		return "YouTube rate limit (HTTP 429 / too many requests). Stop repeated retries and wait before trying again."
-	if "sign in to confirm you're not a bot" in lower_full or "sign in to confirm you’re not a bot" in lower_full:
-		if using_cookies:
-			return "YouTube asked for bot verification even with cookies enabled. Re-test cookies, wait and retry, or choose another result."
-		return "YouTube asked for bot verification. Try Firefox cookies or wait and retry."
+	if is_verification_required(lower_full):
+		return "YouTube asked for bot verification. Automatic retries stopped."
 	if "no supported javascript runtime could be found" in lower_full:
 		return "yt-dlp could not solve the YouTube player challenge. Install Deno 2.3+ or Node 22+, then update yt-dlp with the default extras."
 	if any(marker in lower_full for marker in ("signature solving failed", "n challenge solving failed", "nsig extraction failed", "addon disposecallback", "addondisposecallback")):
@@ -341,6 +362,10 @@ def _run_ytdlp_detail(cmd: list[str]) -> tuple[int, str]:
 		capture_source(stdout)
 		return 0, ""
 	raw_error = f"{stderr}\n{stdout}".lower()
+	if is_verification_required(raw_error):
+		raise VerificationRequired("YouTube asked for bot verification. Automatic retries stopped.")
+	if getattr(_download_notices, "single_attempt", False):
+		raise DownloadError(_summarize_tool_output(stderr, stdout, using_cookies=_cmd_uses_cookies(cmd)))
 	if (
 		_cmd_uses_cookies(cmd)
 		and ("unable to download video data: http error 403" in raw_error or "requested format is not available" in raw_error)
@@ -363,6 +388,8 @@ def _run_ytdlp_detail(cmd: list[str]) -> tuple[int, str]:
 			_download_notice("Download recovered without cookies. Account-only/Premium formats may be unavailable for this download.")
 			return 0, ""
 		_download_notice("The public retry also failed; the saved YouTube session remains enabled.")
+		if is_verification_required(public_err + public_out):
+			raise VerificationRequired("YouTube asked for bot verification. Automatic retries stopped.")
 		if is_age_restriction_error(public_err + public_out):
 			raise AgeRestrictedError(age_restriction_message(using_cookies=True))
 		public_detail = _summarize_tool_output(public_err, public_out, using_cookies=False)

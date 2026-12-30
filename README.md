@@ -24,25 +24,25 @@ CSVMusic accepts playlist and album links from supported music services, or a pl
 Troubleshooting download or startup failures: see [download and security diagnostics](#download-and-security-diagnostics).
 
 Go here:
-https://github.com/angall1/CSVMusic/releases/tag/v1.7.15
+https://github.com/angall1/CSVMusic/releases/tag/v1.7.16
 
 Download one of the following based on your OS:
 
 ### Windows
-https://github.com/angall1/CSVMusic/releases/download/v1.7.15/CSVMusic-windows.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.16/CSVMusic-windows.zip
 
 ### macOS (Apple Silicon)
 Requires macOS 12 Monterey or newer.
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.15/CSVMusic-macos-arm64.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.16/CSVMusic-macos-arm64.zip
 
 ### macOS (Intel)
 Requires macOS 12 Monterey or newer. Big Sur (11) is not supported by the bundled Qt 6.8 runtime; changing the app's minimum-version metadata will not make it compatible. See [Qt's supported platforms](https://doc.qt.io/qt-6.8/supported-platforms.html).
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.15/CSVMusic-macos-intel.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.16/CSVMusic-macos-intel.zip
 
 ### Linux
-https://github.com/angall1/CSVMusic/releases/download/v1.7.15/CSVMusic-linux.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.16/CSVMusic-linux.zip
 
 ### Download and security diagnostics
 
@@ -88,13 +88,25 @@ Python installations still require a supported graphical desktop environment for
 
 ---
 
-# What's New In 1.7.15
+# What's New In 1.7.16
+
+- **Song matching** now searches by lead artist as well as full credits. It checks the title and timing or album when guest credits are missing. Titles like "A Horse with No Name" keep their original meaning.
+- **YouTube verification** pauses downloads when a check is required. Complete the check in the sign-in window and choose **Verify and retry this song** for one retry. Enter stays in the sign-in form. Windows runs sign-in separately to protect the library if the browser crashes.
+- **Spotify scans** avoid repeated rescans when the reported playlist count differs from the available tracks.
+- **CSV imports** support semicolon separators and preserve text such as leading zeros and the artist name NA.
+- **USB folder sync** verifies replacement audio before overwriting an existing file. Playlist files also use staged writes.
+- **Windows startup** initializes accessibility support before the first window opens to avoid a Qt exception.
+
+<details>
+<summary>Changes in v1.7.15</summary>
 
 - **Album art on iPod video and classic** now syncs through the iPod artwork database. CSVMusic generates thumbnails from embedded MP3 and M4A covers and checks that it can read them back before copying them to the player.
 - **Existing playlists** synced by v1.7.14 may show as changed once. Sync them again to add artwork. Tracks that already contain a cover can keep their existing audio.
 - **Force Download** for low-confidence matches defaults to on. A saved preference to leave it off is respected.
 
 For a fifth-generation iPod, select **iPod compatibility mode → iPod video (5th / 5.5)**. Keep **Embed album artwork** enabled for new downloads. Back up your player first and try a small playlist. Classic iPod sync is experimental. Use the Mac that normally syncs a Mac-formatted iPod.
+
+</details>
 
 <details>
 <summary>Changes in v1.7.14</summary>

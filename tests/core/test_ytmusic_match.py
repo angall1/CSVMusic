@@ -200,3 +200,54 @@ def test_short_song_titles_require_all_identity_words():
 
 def test_queries_include_title_without_remaster_year():
 	assert "c moon wings" in [query.casefold() for query in ytmusic_match._query_variants({"title": "C Moon - 2018 Remaster", "artists": "Wings"})]
+
+
+def test_missing_guest_searches_lead_after_all_credits():
+	track = {"artists": "America, George Harrison", "title": "Example", "duration_ms": 200000}
+	queries = []
+	class Catalog:
+		def search(self, query, filter, limit):
+			if filter != "songs":
+				return []
+			queries.append(query)
+			if query.casefold() == "example america":
+				return [{"videoId": "lead", "title": "Example", "artists": [{"name": "America"}], "duration_seconds": 203}]
+			return []
+	best, _, _ = ytmusic_match.find_best(Catalog(), track)
+	assert best["videoId"] == "lead"
+	assert queries[0] == "Example America, George Harrison"
+	assert track["artists"] == "America, George Harrison"
+
+
+def test_full_credit_beats_lead_only_and_guest_only():
+	track = {"artists": "America feat. George Harrison", "title": "Example", "duration_ms": 200000}
+	lead = {"videoId": "lead", "title": "Example", "author": "America - Topic", "duration_seconds": 200}
+	full = dict(lead, videoId="both", author="America", title="Example (feat. George Harrison)")
+	guest = dict(lead, videoId="guest", author="George Harrison", title="Example (feat. America)")
+	best, _, _ = ytmusic_match.find_best(FakeYTMusic({"songs": [guest, lead, full]}), track)
+	assert best["videoId"] == "both"
+	assert not ytmusic_match.artist_matches(track, guest)
+
+
+def test_partial_credits_need_independent_evidence():
+	track = {"artists": "America; George Harrison", "title": "Example", "duration_ms": 200000, "album": "Studio"}
+	lead = {"videoId": "lead", "title": "Example", "author": "America"}
+	for changes in ({}, {"duration_seconds": 210}, {"title": "Example (Live)", "duration_seconds": 200},
+			{"author": "America Tribute", "duration_seconds": 200}, {"title": "Example (feat. Someone Else)", "duration_seconds": 200}):
+		best, _, _ = ytmusic_match.find_best(FakeYTMusic({"songs": [dict(lead, **changes)]}), track)
+		assert best is None
+	assert ytmusic_match.find_best(FakeYTMusic({"songs": [dict(lead, album={"name": "Studio"})]}), track)[0]
+
+
+def test_band_names_are_not_split_at_conjunctions():
+	for name in ("Earth, Wind & Fire", "Simon & Garfunkel", "Florence and the Machine"):
+		assert not ytmusic_match._lead_artist(name)
+
+
+def test_yacht_rock_classics_america_tracks_match_catalog_credits():
+	for title, duration_ms, seconds in (("Ventura Highway", 211680, 212), ("A Horse with No Name", 252239, 253)):
+		track = {"title": title, "artists": "America, George Martin", "duration_ms": duration_ms}
+		result = {"videoId": "catalog", "title": title, "artists": [{"name": "America"}], "duration_seconds": seconds}
+		best, score, _ = ytmusic_match.find_best(FakeYTMusic({"songs": [result]}), track)
+		assert best["videoId"] == "catalog"
+		assert score >= ytmusic_match.CONFIDENCE_MIN

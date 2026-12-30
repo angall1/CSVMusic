@@ -128,7 +128,14 @@ def show_qt_splash(app: QApplication) -> QSplashScreen | None:
 	return splash
 
 def main() -> int:
+	from csvmusic.ui.windows_accessibility import initialize_accessibility
+	if "--youtube-sign-in" in sys.argv:
+		from csvmusic.ui.youtube_popup import run_sign_in
+		app = QApplication(sys.argv)
+		initialize_accessibility()
+		return run_sign_in()
 	app = QApplication(sys.argv)
+	initialize_accessibility()
 	if "--smoke-test" in sys.argv:
 		# Exercise the packaged Qt plugins and WebEngine without loading the
 		# user's library, showing disclaimers, or starting network requests.
