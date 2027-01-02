@@ -244,9 +244,32 @@ def _ipod_tool_paths() -> tuple[pathlib.Path, pathlib.Path]:
 	return bundled_helper, bundled_libraries
 
 
+WSL_GUIDE = "https://learn.microsoft.com/windows/wsl/install"
+
+
+def _helper_text(data: bytes) -> str:
+	if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+		return data.decode("utf-16", errors="replace")
+	encoding = "utf-16-le" if b"\x00" in data else "utf-8-sig"
+	return data.decode(encoding, errors="replace").replace("\x00", "")
+
+
+def _check_ubuntu() -> tuple[bool, str]:
+	try:
+		result = subprocess.run(["wsl.exe", "--list", "--quiet"], capture_output=True,
+			timeout=8, **hidden_subprocess_kwargs())
+	except (OSError, subprocess.TimeoutExpired):
+		return False, f"Windows could not check WSL. Check your Ubuntu installation. {WSL_GUIDE}"
+	if result.returncode:
+		return False, f"Windows could not list WSL distributions. Check WSL and Ubuntu setup. {WSL_GUIDE}"
+	if "ubuntu" not in {line.strip().casefold() for line in _helper_text(result.stdout).splitlines()}:
+		return False, f"Classic iPod sync requires a WSL distribution named Ubuntu. Install and initialize Ubuntu. {WSL_GUIDE}"
+	return True, ""
+
+
 def ipod_sync_available() -> tuple[bool, str]:
 	if sys.platform.startswith("win") and not shutil.which("wsl.exe"):
-		return False, "Windows Subsystem for Linux is required for experimental classic-iPod sync."
+		return False, f"Windows classic iPod sync requires Windows Subsystem for Linux with Ubuntu. {WSL_GUIDE}"
 	helper, libraries = _ipod_tool_paths()
 	if not helper.is_file() or not libraries.is_dir():
 		if sys.platform.startswith("win"):
@@ -255,7 +278,7 @@ def ipod_sync_available() -> tuple[bool, str]:
 				"reinstall CSVMusic or rebuild the helper when running from source."
 			)
 		return False, f"This installation does not include the {_ipod_platform_bundle()} classic-iPod helper. Reinstall CSVMusic."
-	return True, ""
+	return _check_ubuntu() if sys.platform.startswith("win") else (True, "")
 
 
 def _ipod_helper_path(path: pathlib.Path) -> str:
@@ -384,8 +407,8 @@ def _run_ipod_helper(arguments: list[str], *, input_data: bytes | None = None) -
 		environment[variable] = os.pathsep.join(filter(None, (str(libraries), environment.get(variable, ""))))
 	result = subprocess.run(invocation, input=input_data, capture_output=True, env=environment, **hidden_subprocess_kwargs())
 	if result.returncode:
-		raise RuntimeError(result.stderr.decode("utf-8", errors="replace").strip() or "The iPod helper failed.")
-	return result.stdout.decode("utf-8", errors="replace")
+		raise RuntimeError(_helper_text(result.stderr or result.stdout).strip() or "The iPod helper failed.")
+	return _helper_text(result.stdout)
 
 
 def _stage_ipod_control(device: PortableDevice, status: StatusCallback | None = None) -> pathlib.Path:
@@ -450,6 +473,9 @@ def delete_device_playlist(device: PortableDevice, playlist_name: str) -> None:
 			raise FileNotFoundError(f"Playlist not found on device: {playlist_name}")
 		playlist_path.unlink()
 		return
+	available, reason = ipod_sync_available()
+	if not available:
+		raise RuntimeError(reason)
 	stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
 	backup = settings_path().parent / "ipod-backups" / stamp
 	backup.mkdir(parents=True, exist_ok=False)

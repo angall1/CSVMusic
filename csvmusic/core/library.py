@@ -412,6 +412,13 @@ def merge_playlist_scan(
 				old = matching_old[0]
 		if old:
 			matched_previous.add(_track_key(old))
+			if old.get("advanced") and old.get("sp_id") == track.get("sp_id"):
+				track["advanced"] = {**old["advanced"], **track.get("advanced", {})}
+		if track.get("sp_id") and playlist.get("platform", "spotify") == "spotify":
+			advanced = track.setdefault("advanced", {})
+			advanced["playlist_position"] = str(position)
+			if playlist.get("id") and playlist.get("source_type", "playlist") == "playlist":
+				advanced["spotify_playlist_id"] = str(playlist["id"])
 		track["year"] = release_year(track.get("year")) or release_year(old.get("year"))
 		if old.get("custom_title"):
 			track["title"] = old.get("title") or track["title"]
@@ -431,6 +438,8 @@ def merge_playlist_scan(
 		track["last_error"] = old.get("last_error") or None
 		track["last_error_at"] = old.get("last_error_at") or None
 		track["last_downloaded_at"] = old.get("last_downloaded_at") or None
+		if old.get("exported_metadata") and old.get("sp_id") == track.get("sp_id"):
+			track["exported_metadata"] = dict(old["exported_metadata"])
 		track["downloaded_video_id"] = old.get("downloaded_video_id") or None
 		track["downloaded_video_title"] = old.get("downloaded_video_title") or None
 		track["downloaded_video_publisher"] = old.get("downloaded_video_publisher") or None
@@ -563,6 +572,8 @@ def record_library_download_result(
 			stored["force_redownload"] = False
 			stored["last_error"] = None
 			stored["last_error_at"] = None
+			if "exported_metadata" in track:
+				stored["exported_metadata"] = dict(track.get("exported_metadata") or {})
 			stored["last_downloaded_at"] = _now()
 			playlist["added_at"] = stored["last_downloaded_at"]
 			stored["downloaded_video_id"] = (match or {}).get("videoId") or stored.get("downloaded_video_id")
@@ -654,20 +665,25 @@ def library_status(library: dict, output_dir: str | pathlib.Path, fmt: str) -> d
 
 
 def export_csv(path: str | pathlib.Path, library: dict, playlist_ids: set[str] | None = None) -> None:
+	from csvmusic.core.advanced_metadata import CSV_FIELDS, export_fields
+	tracks = enabled_tracks(library, playlist_ids)
+	extras = [export_fields(track) for track in tracks]
+	columns = [key for key in CSV_FIELDS if any(key in row for row in extras)]
 	fields = ["Playlist name", "Track name", "Artist name", "Album", "ISRC", "Spotify - id", "Duration (ms)", "Release date", "Cover URL"]
 	with pathlib.Path(path).open("w", encoding="utf-8-sig", newline="") as handle:
-		writer = csv.DictWriter(handle, fieldnames=fields)
+		writer = csv.DictWriter(handle, fieldnames=fields + columns)
 		writer.writeheader()
-		for track in enabled_tracks(library, playlist_ids):
+		for track, row in zip(tracks, extras):
 			writer.writerow({
+				**{key: row.get(key) for key in columns},
 				"Playlist name": track.get("playlist"),
 				"Track name": track.get("title"),
 				"Artist name": track.get("artists"),
-				"Album": track.get("album"),
+				"Album": track.get("album") or (track.get("exported_metadata") or {}).get("album"),
 				"ISRC": track.get("isrc"),
 				"Spotify - id": track.get("sp_id"),
-				"Duration (ms)": track.get("duration_ms") or 0,
-				"Release date": track.get("year"),
+				"Duration (ms)": track.get("duration_ms") or (track.get("exported_metadata") or {}).get("duration_ms") or 0,
+				"Release date": row.get("release_date") or track.get("year"),
 				"Cover URL": track.get("cover_url"),
 			})
 
@@ -686,6 +702,8 @@ def _normalized_track(raw: dict[str, Any], playlist_name: str, position: int) ->
 		"track_no": int(raw.get("track_no") or position),
 		"disc_no": int(raw.get("disc_no") or 1),
 	}
+	if raw.get("advanced"):
+		track["advanced"] = dict(raw["advanced"])
 	if raw.get("youtube_video_id"):
 		track["youtube_video_id"] = raw["youtube_video_id"]
 		track["preferred_video_id"] = raw["youtube_video_id"]

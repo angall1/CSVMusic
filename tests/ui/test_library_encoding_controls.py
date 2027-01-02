@@ -60,3 +60,21 @@ def test_pns_setting_is_opt_in_and_remembered_across_formats(monkeypatch, tmp_pa
 	reopened.disable_aac_pns.setChecked(False)
 	reopened._save()
 	assert settings["disable_aac_pns"] is False
+
+
+def test_advanced_metadata_opt_in_persists(monkeypatch, tmp_path):
+	settings = {}
+	monkeypatch.setattr("csvmusic.ui.library_mode.load_settings", lambda: settings)
+	monkeypatch.setattr("csvmusic.ui.library_mode.save_settings", settings.update)
+	library = {"output_dir": str(tmp_path), "format": "mp3"}
+	dialog = LibrarySettingsDialog(library)
+	assert not dialog.advanced_metadata.isChecked()
+	assert dialog.offline_metadata.isHidden()
+	dialog.advanced_metadata.setChecked(True)
+	assert not dialog.offline_metadata.isHidden()
+	dialog.offline_metadata.setChecked(True)
+	dialog._save()
+	reopened = LibrarySettingsDialog(library)
+	assert reopened.advanced_metadata.isChecked()
+	assert reopened.offline_metadata.isChecked()
+	reopened.close()

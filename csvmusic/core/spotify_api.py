@@ -93,6 +93,10 @@ def fetch_spotify_playlist_api(
 		for item in items:
 			track = _track_from_item(item, name, len(tracks) + 1)
 			if track is not None:
+				track["advanced"]["spotify_playlist_id"] = source.id
+				track["advanced"]["playlist_position"] = str(len(tracks) + 1)
+				if item.get("added_at"):
+					track["advanced"]["added_at"] = str(item["added_at"])
 				tracks.append(track)
 		page_total = _integer(page.get("total"))
 		if page_total is not None:
@@ -156,9 +160,11 @@ def _track_from_item(item: Any, playlist_name: str, position: int) -> dict | Non
 	images = album.get("images") if isinstance(album.get("images"), list) else []
 	cover_url = next((_text(image.get("url")) for image in images if isinstance(image, dict) and image.get("url")), None)
 	external_ids = data.get("external_ids") if isinstance(data.get("external_ids"), dict) else {}
+	from csvmusic.core.advanced_metadata import spotify_fields
 	release_date = _text(album.get("release_date"))
 	return {
 		"title": title,
+		"advanced": spotify_fields(data),
 		"artists": artists,
 		"album": _text(album.get("name")),
 		"playlist": playlist_name,

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 )
 
 from csvmusic.core.device_sync import (
-	PortableDevice, SyncResult, delete_device_playlist, discover_devices, eject_device, ipod_sync_available,
+	PortableDevice, SyncResult, delete_device_playlist, discover_devices, eject_device, WSL_GUIDE,
 	device_playlist_state, list_device_playlists, local_playlist_versions, sync_device,
 )
 from csvmusic.core.log import log
@@ -124,7 +124,13 @@ class DeviceSyncDialog(QDialog):
 		layout.addWidget(self.progress)
 		self.activity = QLabel("Select a device to begin.")
 		self.activity.setWordWrap(True)
+		self.activity.setTextFormat(Qt.PlainText)
 		layout.addWidget(self.activity)
+		self.wsl_help = QLabel(f'<a href="{WSL_GUIDE}">Microsoft guide to installing WSL and Ubuntu</a>')
+		self.wsl_help.setOpenExternalLinks(True)
+		self.wsl_help.hide()
+		layout.addWidget(self.wsl_help)
+		self.read_failed = False
 		self.playlist_tabs = QTabWidget()
 		self.playlist_tabs.setStyleSheet("""
 			QTabWidget::pane { border: 2px inset #ffffff; background: #c0c0c0; }
@@ -312,7 +318,7 @@ class DeviceSyncDialog(QDialog):
 		self._update_sync_button()
 
 	def _update_sync_button(self) -> None:
-		available = bool(self.selected_device and self._selected_playlist_indexes() and not self.worker and not self.playlist_worker)
+		available = bool(not self.read_failed and self.selected_device and self._selected_playlist_indexes() and not self.worker and not self.playlist_worker)
 		self.sync_button.setEnabled(available)
 
 	def _refresh_devices(self) -> None:
@@ -331,6 +337,7 @@ class DeviceSyncDialog(QDialog):
 			self.device_combo.addItem(device.name, device.key)
 		self.device_combo.blockSignals(False)
 		if not self.devices:
+			self.wsl_help.hide()
 			self.device_combo.addItem("No removable players detected")
 			self.selected_device = None
 			self.sync_button.setEnabled(False)
@@ -347,11 +354,7 @@ class DeviceSyncDialog(QDialog):
 		if index < 0 or index >= len(self.devices):
 			return
 		device = self.devices[index]
-		if device.kind == "ipod_classic":
-			available, reason = ipod_sync_available()
-			if not available:
-				QMessageBox.warning(self, "iPod Sync Unavailable", reason)
-				return
+		# The playlist reader checks WSL off the GUI thread before staging files.
 		if self.selected_device and self.selected_device.key == device.key:
 			return
 		self.selected_device = device
@@ -371,6 +374,8 @@ class DeviceSyncDialog(QDialog):
 		self.eject_button.setEnabled(False)
 		self.progress.setRange(0, 0)
 		self.progress.setFormat("Reading device...")
+		self.wsl_help.hide()
+		self.read_failed = False
 		self.device_scan_busy = True
 		self._device_scan_status("Connecting to the player and locating its playlist database...")
 		self.playlist_worker = DevicePlaylistReadWorker(self.selected_device, self)
@@ -433,7 +438,9 @@ class DeviceSyncDialog(QDialog):
 		self.activity.setText(f"Found {len(playlists)} playlists on {name}.")
 
 	def _device_playlists_failed(self, message: str) -> None:
-		self.activity.setText(f"Could not read device playlists: {message}")
+		self.wsl_help.setVisible(WSL_GUIDE in message)
+		self.read_failed = bool(self.selected_device and self.selected_device.kind == "ipod_classic")
+		self.activity.setText(f"Could not read device playlists: {message.replace(WSL_GUIDE, '').strip()}")
 
 	def _device_playlist_worker_finished(self) -> None:
 		if self.playlist_worker:
@@ -459,7 +466,7 @@ class DeviceSyncDialog(QDialog):
 		self.select_all.setEnabled(not locked)
 		self.auto_eject.setEnabled(not locked)
 		self.close_button.setEnabled(not locked)
-		self.sync_button.setEnabled(not locked and self.selected_device is not None and bool(self._selected_playlist_indexes()))
+		self.sync_button.setEnabled(not locked and not self.read_failed and self.selected_device is not None and bool(self._selected_playlist_indexes()))
 		self.eject_button.setEnabled(not locked and self.selected_device is not None)
 
 	def _delete_playlist(self, playlist_name: str) -> None:

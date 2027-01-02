@@ -1196,6 +1196,18 @@ class MainWindow(QMainWindow):
 		row3.addWidget(self.cb_m3u8)
 		row3.addWidget(self.cb_m3u_plain)
 		row3.addWidget(self.cb_album_art)
+		self.cb_advanced_metadata = QCheckBox("Advanced metadata")
+		self.cb_advanced_metadata.setToolTip("Add available Spotify and CSV fields. Look up missing genres by title and artist in Apple’s public catalog.")
+		self.cb_advanced_metadata.setChecked(bool(load_settings().get("advanced_metadata", False)))
+		self.cb_advanced_metadata.toggled.connect(lambda checked: save_settings({"advanced_metadata": checked}))
+		row3.addWidget(self.cb_advanced_metadata)
+		self.cb_offline_metadata = QCheckBox("Local only")
+		self.cb_offline_metadata.setToolTip("Use imported tags and fast local analysis without Spotify or Apple metadata lookups.")
+		self.cb_offline_metadata.setChecked(bool(load_settings().get("offline_metadata", False)))
+		self.cb_offline_metadata.setVisible(self.cb_advanced_metadata.isChecked())
+		self.cb_advanced_metadata.toggled.connect(self.cb_offline_metadata.setVisible)
+		self.cb_offline_metadata.toggled.connect(lambda checked: save_settings({"offline_metadata": checked}))
+		row3.addWidget(self.cb_offline_metadata)
 		row3.addStretch(1)
 		vl.addLayout(row3)
 
@@ -2391,6 +2403,8 @@ class MainWindow(QMainWindow):
 			self._cookies_file(),
 			self._audio_processing_options(),
 			mp3_quality=self._mp3_quality_value(),
+			advanced_metadata=self.cb_advanced_metadata.isChecked(),
+			offline_metadata=self.cb_offline_metadata.isChecked(),
 			force_lr_stereo=bool(load_settings().get("force_lr_stereo", False)),
 			disable_aac_pns=self.cb_disable_aac_pns.isChecked(),
 			legacy_options=self._legacy_export_options(),
@@ -2918,6 +2932,8 @@ class MainWindow(QMainWindow):
 			self._mp3_quality_value(),
 			self._legacy_export_options(),
 			force_download=self.cb_force_download.isChecked(),
+			advanced_metadata=self.cb_advanced_metadata.isChecked(),
+			offline_metadata=self.cb_offline_metadata.isChecked(),
 			force_lr_stereo=bool(load_settings().get("force_lr_stereo", False)),
 			parent=self,
 			disable_aac_pns=self.cb_disable_aac_pns.isChecked(),

@@ -61,6 +61,10 @@ _YOUTUBE_EXTREME_BATCH_THRESHOLD = 500
 class DownloadError(Exception): pass
 
 
+class MissingRuntimeError(DownloadError):
+	"""Changing tracks or formats cannot repair a missing dependency."""
+
+
 class VerificationRequired(DownloadError):
 	"""Stop all automated attempts until the user verifies with YouTube."""
 
@@ -225,7 +229,7 @@ def _summarize_tool_output(stderr: str, stdout: str, *, using_cookies: bool = Fa
 	if is_verification_required(lower_full):
 		return "YouTube asked for bot verification. Automatic retries stopped."
 	if "no supported javascript runtime could be found" in lower_full:
-		return "yt-dlp could not solve the YouTube player challenge. Install Deno 2.3+ or Node 22+, then update yt-dlp with the default extras."
+		return "YouTube could not start a supported JavaScript runtime. Update or reinstall the complete CSVMusic package with bundled Deno 2.3+, or install Node 22+. Restart CSVMusic after repair. The cookie test only checks sign-in."
 	if any(marker in lower_full for marker in ("signature solving failed", "n challenge solving failed", "nsig extraction failed", "addon disposecallback", "addondisposecallback")):
 		return "YouTube player challenge failed. Update CSVMusic/yt-dlp and its yt-dlp-ejs dependency, and check the JavaScript runtime. This can hide audio formats; changing MP3 quality will not fix it."
 	if "requested format is not available" in lower_full:
@@ -364,6 +368,8 @@ def _run_ytdlp_detail(cmd: list[str]) -> tuple[int, str]:
 	raw_error = f"{stderr}\n{stdout}".lower()
 	if is_verification_required(raw_error):
 		raise VerificationRequired("YouTube asked for bot verification. Automatic retries stopped.")
+	if "no supported javascript runtime could be found" in raw_error and not is_age_restriction_error(raw_error):
+		raise MissingRuntimeError(_summarize_tool_output(stderr, stdout, using_cookies=_cmd_uses_cookies(cmd)))
 	if getattr(_download_notices, "single_attempt", False):
 		raise DownloadError(_summarize_tool_output(stderr, stdout, using_cookies=_cmd_uses_cookies(cmd)))
 	if (
@@ -393,6 +399,8 @@ def _run_ytdlp_detail(cmd: list[str]) -> tuple[int, str]:
 		if is_age_restriction_error(public_err + public_out):
 			raise AgeRestrictedError(age_restriction_message(using_cookies=True))
 		public_detail = _summarize_tool_output(public_err, public_out, using_cookies=False)
+		if "no supported javascript runtime could be found" in (public_err + public_out).lower():
+			raise MissingRuntimeError(public_detail)
 		detail = f"Signed-in {reason}; automatic retry without cookies also failed. " + public_detail
 		log(f"yt-dlp recovery failed: {detail}")
 		return public_rc, detail
@@ -703,7 +711,29 @@ def _square_cover_art_bytes(cover_bytes: bytes, *, size: int = 600, trim_borders
 		log(f"cover art square normalization skipped: {exc}")
 	return None
 
-def tag_file(path: pathlib.Path, meta: Dict, cover_bytes: Optional[bytes], *, cover_size: int = 600, trim_borders: bool = False) -> None:
+def tag_file(path: pathlib.Path, meta: Dict, cover_bytes: Optional[bytes], *, cover_size: int = 600, trim_borders: bool = False, advanced_metadata: bool = False, offline_metadata: bool = False, ffmpeg_bin: str | None = None) -> dict:
+	from csvmusic.core.advanced_metadata import collect, write_tags
+	extra = {}
+	if advanced_metadata:
+		try:
+			extra = collect(meta, online=not offline_metadata)
+		except Exception:
+			log("Advanced metadata unavailable. Keeping standard tags.")
+		try:
+			from csvmusic.core.audio_analysis import analyze, camelot
+			measured = analyze(path, ffmpeg_bin)
+			if "bpm" in extra:
+				measured.pop("tempo", None)
+				measured.pop("bpm", None)
+			if "initial_key" in extra or "key" in extra:
+				for field in ("key", "mode", "initial_key"):
+					measured.pop(field, None)
+			extra.update(measured)
+			wheel = camelot(extra.get("initial_key", ""))
+			if wheel:
+				extra["camelot"] = wheel
+		except Exception:
+			log("Local audio analysis unavailable. Keeping imported tags.")
 	if cover_bytes and cover_size > 0:
 		cover_bytes = _square_cover_art_bytes(cover_bytes, size=cover_size, trim_borders=trim_borders) or cover_bytes
 	elif cover_size <= 0:
@@ -724,8 +754,11 @@ def tag_file(path: pathlib.Path, meta: Dict, cover_bytes: Optional[bytes], *, co
 		if meta.get("disc_no"): audio["discnumber"] = str(meta["disc_no"])
 		audio.save()
 		id3 = ID3(path)
+		if extra:
+			write_tags(id3, "mp3", extra)
 		if cover_bytes:
 			id3.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=cover_bytes))
+		if cover_bytes or extra:
 			id3.save(v2_version=3)
 	elif path.suffix.lower() in (".opus", ".ogg"):
 		opus = OggOpus(path)
@@ -742,6 +775,8 @@ def tag_file(path: pathlib.Path, meta: Dict, cover_bytes: Optional[bytes], *, co
 			picture.desc = "Cover"
 			picture.data = cover_bytes
 			opus["metadata_block_picture"] = [base64.b64encode(picture.write()).decode("ascii")]
+		if extra:
+			write_tags(opus, "opus", extra)
 		opus.save()
 	else:
 		# MP4/M4A
@@ -754,7 +789,10 @@ def tag_file(path: pathlib.Path, meta: Dict, cover_bytes: Optional[bytes], *, co
 		if meta.get("disc_no"): mp4["disk"] = [(int(meta["disc_no"]), 0)]
 		if cover_bytes:
 			mp4["covr"] = [MP4Cover(cover_bytes, imageformat=MP4Cover.FORMAT_JPEG)]
+		if extra:
+			write_tags(mp4, "m4a", extra)
 		mp4.save()
+	return extra
 
 
 def _extractor_args(client: str | None) -> list[str]:

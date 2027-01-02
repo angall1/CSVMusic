@@ -188,3 +188,31 @@ def test_stale_total_does_not_rewind_or_mark_complete(qt_application):
 	assert results[0]["reported_total"] == 108
 	assert scan.recovery_passes == 0
 	scan.dispose()
+
+
+def test_preview_does_not_cap_large_playlist(qt_application, monkeypatch):
+	from csvmusic.ui.spotify_public_scrape import SpotifyPublicScrapeDialog
+	from types import SimpleNamespace
+	for grid, header in ((126, None), (None, None), (126, 100), (101, 100)):
+		scan = SpotifyPublicScrapeDialog()
+		scan.running = True
+		monkeypatch.setattr(scan, "_open_public_page", lambda *_: None)
+		rows = [{"track_no": i, "sp_id": str(i), "title": "Song", "artists": "Artist",
+			"album": "Album", "cover_url": "art"} for i in range(1, 101)]
+		results = []
+		scan.scrape_finished.connect(results.append)
+		try:
+			scan._baseline_finished(True, SimpleNamespace(tracks=rows, total_count=100, warning="preview"), "", "mock")
+			assert scan.reported_total is None
+			n = 100 if grid == 101 else 101
+			scan._capture_finished({"reportedTotal": header, "gridRows": grid, "atEnd": n == 100,
+				"tracks": [{"id": str(n), "position": n, "title": "Song", "artists": ["Artist"], "album": "Album", "cover_url": "art"}]})
+			assert len(scan.tracks) == n
+			if n == 100:
+				assert results[0]["complete"]
+			else:
+				assert not results
+				assert scan.reported_total == (125 if grid else None)
+		finally:
+			scan.running = False
+			scan.dispose()

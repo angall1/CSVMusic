@@ -22,6 +22,8 @@ def main(argv: list[str]) -> int:
 	parser.add_argument("--format", choices=["m4a","mp3"], default="m4a", help="Output format")
 	parser.add_argument("--disable-aac-pns", action="store_true", help="Encode M4A downloads at 256 kbps / 44.1 kHz with perceptual noise substitution disabled")
 	parser.add_argument("--cbr320", action="store_true", help="MP3 320 kbps CBR (default is V0)")
+	parser.add_argument("--advanced-metadata", action="store_true", help="Add DJ tags using local audio analysis, Spotify details and Apple genre lookups")
+	parser.add_argument("--offline-metadata", action="store_true", help="Enable DJ tags using only local analysis and imported fields")
 	parser.add_argument("--no-m3u", action="store_true", help="Do not write an .m3u8 file")
 	parser.add_argument("--no-skipped-csv", action="store_true", help=f"Do not write {SKIPPED_CSV_NAME} for unmatched or failed tracks")
 	parser.add_argument("--verbose", "-v", action="store_true", help="Verbose logging")
@@ -110,7 +112,10 @@ def main(argv: list[str]) -> int:
 			else:
 				fp = download_mp3(vid, dest_dir, base, cbr_320=args.cbr320)
 			cover = track_cover_bytes(t, vid)  # CSV "Cover URL" first, then YouTube thumbnail
-			tag_file(fp, t, cover)
+			if args.advanced_metadata or args.offline_metadata:
+				tag_file(fp, t, cover, advanced_metadata=True, offline_metadata=args.offline_metadata)
+			else:
+				tag_file(fp, t, cover)
 			print(f"[OK] {artists} — {title}  ->  {fp.name}")
 			done_tracks.append(t)
 			batch.completed.add(batch.indices[position])

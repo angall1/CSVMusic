@@ -363,3 +363,16 @@ def test_worker_prompts_on_gui_thread_and_waits_for_confirmation(monkeypatch, tm
 	assert len(seen) == 1 and seen[0][:2] == (parent, qt_application.thread())
 	assert calls == [None, str(seen[0][2])]
 	assert not seen[0][2].exists()
+
+
+def test_advanced_metadata_reaches_export_and_library_payload(tmp_path, monkeypatch):
+	worker = _pipeline(tmp_path, force_download=False)
+	worker.advanced_metadata = True
+	worker.offline_metadata = True
+	track = {"title": "Example", "artists": "Artist"}
+	def tag(path, meta, cover, **kwargs):
+		assert kwargs["advanced_metadata"] and kwargs["offline_metadata"]
+		return {"tempo": "110.5", "camelot": "8B"}
+	monkeypatch.setattr(workers, "tag_file", tag)
+	worker._tag_export(tmp_path / "example.mp3", track, None)
+	assert track["exported_metadata"] == {"tempo": "110.5", "camelot": "8B"}

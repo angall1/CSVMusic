@@ -24,25 +24,25 @@ CSVMusic accepts playlist and album links from supported music services, or a pl
 Troubleshooting download or startup failures: see [download and security diagnostics](#download-and-security-diagnostics).
 
 Go here:
-https://github.com/angall1/CSVMusic/releases/tag/v1.7.16
+https://github.com/angall1/CSVMusic/releases/tag/v1.7.17
 
 Download one of the following based on your OS:
 
 ### Windows
-https://github.com/angall1/CSVMusic/releases/download/v1.7.16/CSVMusic-windows.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.17/CSVMusic-windows.zip
 
 ### macOS (Apple Silicon)
 Requires macOS 12 Monterey or newer.
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.16/CSVMusic-macos-arm64.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.17/CSVMusic-macos-arm64.zip
 
 ### macOS (Intel)
 Requires macOS 12 Monterey or newer. Big Sur (11) is not supported by the bundled Qt 6.8 runtime; changing the app's minimum-version metadata will not make it compatible. See [Qt's supported platforms](https://doc.qt.io/qt-6.8/supported-platforms.html).
 
-https://github.com/angall1/CSVMusic/releases/download/v1.7.16/CSVMusic-macos-intel.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.17/CSVMusic-macos-intel.zip
 
 ### Linux
-https://github.com/angall1/CSVMusic/releases/download/v1.7.16/CSVMusic-linux.zip
+https://github.com/angall1/CSVMusic/releases/download/v1.7.17/CSVMusic-linux.zip
 
 ### Download and security diagnostics
 
@@ -88,7 +88,16 @@ Python installations still require a supported graphical desktop environment for
 
 ---
 
-# What's New In 1.7.16
+# What's New In 1.7.17
+
+- **Advanced metadata** is optional and off by default. Enable it in audio settings to add DJ tags to new MP3, M4A and Opus files. Local analysis samples up to 30 seconds to estimate BPM, key, Camelot code, beat regularity, brightness, bass and level changes. Estimates can be missing or inaccurate.
+- **Faster offline tagging** keeps imported tags and skips extra Spotify and Apple lookups. With online lookups enabled, missing genre can be matched by sending title and artist to Apple's public catalog. Library CSV exports keep available DJ fields. Existing files stay unchanged.
+- **Spotify playlist links** no longer treat a 100-track preview as a confirmed total. Rescan affected playlists to capture additional public rows. Spotify may still limit what is visible while signed out.
+- **Windows iPod sync** checks for WSL and Ubuntu before staging the device database. Windows errors are readable and the setup link opens Microsoft's guide. Mac-formatted iPods should continue to sync on their usual Mac.
+- **YouTube runtime detection** checks alternate installed runtimes when the first one is outdated or broken. Missing runtime errors stop desktop retries and explain how to repair the installation. A successful cookie check only confirms sign-in.
+
+<details>
+<summary>Changes in v1.7.16</summary>
 
 - **Song matching** now searches by lead artist as well as full credits. It checks the title and timing or album when guest credits are missing. Titles like "A Horse with No Name" keep their original meaning.
 - **YouTube verification** pauses downloads when a check is required. Complete the check in the sign-in window and choose **Verify and retry this song** for one retry. Enter stays in the sign-in form. Windows runs sign-in separately to protect the library if the browser crashes.
@@ -96,6 +105,8 @@ Python installations still require a supported graphical desktop environment for
 - **CSV imports** support semicolon separators and preserve text such as leading zeros and the artist name NA.
 - **USB folder sync** verifies replacement audio before overwriting an existing file. Playlist files also use staged writes.
 - **Windows startup** initializes accessibility support before the first window opens to avoid a Qt exception.
+
+</details>
 
 <details>
 <summary>Changes in v1.7.15</summary>
@@ -414,3 +425,28 @@ Remove the token from the terminal when finished:
 ```powershell
 Remove-Item Env:SPOTIFY_ACCESS_TOKEN
 ```
+
+
+## Advanced metadata for offline DJ apps
+
+Turn on **Advanced metadata** in the audio settings before exporting. It defaults to off. New MP3, M4A and Opus files carry their own tags, so a player can read them offline. Existing files stay unchanged. Players differ in which custom tags they display.
+
+CSVMusic looks up public Spotify track metadata using the track ID. If genre is missing, it sends the artist and title to Apple's iTunes Search API. It checks the recording title, artist and duration or album before accepting a genre. Lookups take extra time. Missing fields stay blank when a catalog is unavailable.
+
+| Group | Fields when supplied |
+| --- | --- |
+| Credits | Title, genre, artists, primary artist, separate artist names, album artist, composer, label, copyright |
+| Release | Album, album type, release date and precision, disc, track number, original album track number, total tracks, reference duration in milliseconds |
+| Catalog | Spotify track ID and URI, artist IDs, album ID, ISRC, UPC, EAN |
+| Playlist | Name, Spotify playlist ID, position and date added |
+| DJ | Tempo, rounded BPM, numeric key and mode, musical key, time signature, loudness, energy, danceability, valence, acousticness, instrumentalness, liveness and speechiness |
+
+Public Spotify pages typically omit audio features. Import a CSV with columns such as Tempo, Key, Mode, Energy and Danceability to include those values. Imported tempo and musical key take priority over local estimates. Numeric key and mode use Spotify notation, so key 9 with mode 0 becomes Am. Tempo retains the decimal value alongside the standard rounded BPM tag.
+
+For faster exports, enable **Skip online metadata lookups**. This keeps imported fields and local analysis and skips extra Spotify and Apple catalog requests. Audio acquisition and artwork settings are separate.
+
+Advanced metadata uses FFmpeg and NumPy to inspect up to 30 seconds around the middle of the file. It skips clips shorter than eight seconds. It estimates tempo (roughly 65–180 BPM), key, mode, Camelot code, beat regularity, bass power fraction (30–200 Hz), brightness (spectral centroid), sample RMS level and the range between the 10th and 90th percentile of frame levels. These describe a mono sample at 11,025 Hz. Sample level is not whole-track LUFS. Weak or ambiguous beat and key estimates can be missing. Songs with changing tempo or key can yield misleading results.
+
+Library CSV exports include available imported fields and the measurements saved after successful exports. Skipped-track CSV files keep those fields for retries. Command-line users can pass `--advanced-metadata` to `python -m csvmusic.download_csv` or use `--offline-metadata` to skip extra catalog requests.
+
+Custom fields use uppercase names with underscores such as SPOTIFY_TRACK_ID, DURATION_MS and TIME_SIGNATURE. They are ID3 user text frames in MP3, iTunes freeform fields in M4A, and Vorbis comments in Opus. Artwork has its own setting.

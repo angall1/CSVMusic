@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "csvmusic"
-version = "1.7.16"
+version = "1.7.17"
 description = "Convert Spotify playlists to MP3/M4A via YouTube Music (packaged, no extra installs)"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,6 +15,7 @@ dependencies = [
 	"mutagen>=1.47.0",
 	"requests>=2.32.0",
 	"pandas>=2.2.0",
+	"numpy>=1.23.5",
 ]
 
 [project.scripts]

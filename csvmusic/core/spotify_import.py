@@ -97,11 +97,16 @@ def fetch_spotify_playlist(value: str, *, timeout: int = 20, session: requests.S
 			if last_result is not None:
 				return last_result
 			raise page_error or SpotifyImportError("Spotify returned no readable tracks from its public pages.")
+		# The larger preview can carry a smaller count than the main page.
+		known_total = max((page.total_count or 0 for page in (result, embed_result) if page), default=0)
 		if embed_result and (result is None or len(embed_result.tracks) > len(result.tracks)):
 			embed_result.cover_url = embed_result.cover_url or (result.cover_url if result else None)
 			result = embed_result
 		elif embed_result and not result.cover_url:
 			result.cover_url = embed_result.cover_url
+		if known_total > (result.total_count or 0) and known_total > len(result.tracks):
+			result.total_count = known_total
+			result.warning = incomplete_import_warning("Spotify", len(result.tracks), known_total, source.type)
 		if not retry_partial or not result.warning:
 			return result
 		if last_result is None or len(result.tracks) >= len(last_result.tracks):
@@ -309,10 +314,13 @@ def _tracks_from_items(items: list[Any], playlist_name: str, *, album_name: str 
 		artists = _artists_text(data)
 		if not artists:
 			continue
+		from csvmusic.core.advanced_metadata import spotify_fields
+		extra = spotify_fields(data)
 		sp_id = _spotify_id(data.get("uri") or data.get("id"))
 		tracks.append({
 			"title": title,
 			"artists": artists,
+			**({"advanced": extra} if extra else {}),
 			"album": _album_name(data) or album_name or "",
 			"playlist": playlist_name,
 			"isrc": _external_id(data, "isrc"),
@@ -363,9 +371,12 @@ def _tracks_from_embed_items(items: list[Any], playlist_name: str, *, album_name
 		sp_id = _spotify_id(item.get("uri"))
 		if not title or not artists:
 			continue
+		from csvmusic.core.advanced_metadata import spotify_fields
+		extra = spotify_fields(item)
 		tracks.append({
 			"title": title,
 			"artists": artists,
+			**({"advanced": extra} if extra else {}),
 			"album": album_name or "",
 			"playlist": playlist_name,
 			"isrc": None,

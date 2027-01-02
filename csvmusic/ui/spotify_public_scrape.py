@@ -110,7 +110,8 @@ _CAPTURE_SCRIPT = r"""
 		trackLinks: trackLinks.length,
 		atEnd: !!tracklist && tracklist.getBoundingClientRect().bottom <=
 			(candidates[0]?.getBoundingClientRect().bottom ?? window.innerHeight) + 2,
-		gridRows: Number(tracklist?.getAttribute('aria-rowcount')) || null,
+		gridRows: Number(tracklist?.getAttribute('aria-rowcount') ||
+			tracklist?.querySelector('[role="grid"][aria-rowcount]')?.getAttribute('aria-rowcount')) || null,
 		scrollers: candidates.length,
 		title: document.title,
 		playlistName: (playlistHeading?.textContent || '').trim(),
@@ -399,6 +400,9 @@ class SpotifyPublicScrapeDialog(QDialog):
 				self.tracks[f"{position}:{track_id}"] = {
 					"id": track_id,
 					"position": position,
+					"duration_ms": track.get("duration_ms") or 0,
+					"isrc": track.get("isrc"),
+					"advanced": track.get("advanced", {}),
 					"title": track.get("title") or "",
 					"artists": track.get("artists") or "",
 					"album": track.get("album") or "",
@@ -409,6 +413,9 @@ class SpotifyPublicScrapeDialog(QDialog):
 		self.playlist_name = getattr(playlist, "name", "Spotify Playlist")
 		self.playlist_cover_url = getattr(playlist, "cover_url", None)
 		self.reported_total = getattr(playlist, "total_count", None)
+		# A 100-row public preview is not proof that the playlist ends there.
+		if self.reported_total == self.baseline_count == 100:
+			self.reported_total = None
 		artwork_count = sum(1 for track in self.tracks.values() if track.get("cover_url"))
 		log(
 			f"spotify_public_scrape session={self.session_id} event=baseline_complete playlist_id={self.playlist_id} "
@@ -490,8 +497,19 @@ class SpotifyPublicScrapeDialog(QDialog):
 		browser_total = result.get("reportedTotal")
 		if not self.playlist_cover_url and str(result.get("playlistCover") or "").startswith(("https://", "http://")):
 			self.playlist_cover_url = str(result["playlistCover"])
+		grid_rows = _safe_position(result.get("gridRows"))
+		# The playlist grid includes one header row. Its count is useful when
+		# the visible header is localized, missing, or still showing the preview.
+		if grid_rows and grid_rows > 101 and self.baseline_count == 100 and not result.get("signInWall"):
+			self.reported_total = max(self.reported_total or 0, grid_rows - 1)
 		if isinstance(browser_total, (int, float)) and browser_total > 0:
-			self.reported_total = max(self.reported_total or 0, int(browser_total))
+			if browser_total != 100 or self.baseline_count != 100:
+				self.reported_total = max(self.reported_total or 0, int(browser_total))
+		if (self.baseline_count == 100 and not self.reported_total and grid_rows == 101
+				and result.get("atEnd") and not result.get("signInWall")
+				and any(isinstance(row, dict) and _safe_position(row.get("position")) == 100
+					for row in result.get("tracks") or [])):
+			self.reported_total = 100
 		captured_tracks = [
 			track for raw in (result.get("tracks") or [])
 			if (track := normalized_capture(raw)) is not None

@@ -121,6 +121,7 @@ def test_parse_spotify_playlist_page_tracks():
 		{
 			"title": "Song",
 			"artists": "Artist One, Artist Two",
+			"advanced": {"primary_artist": "Artist One", "artist_names": "Artist One; Artist Two"},
 			"album": "Album",
 			"playlist": "Today",
 			"isrc": "USABC1234567",

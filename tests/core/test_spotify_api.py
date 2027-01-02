@@ -54,6 +54,7 @@ def test_fetch_spotify_playlist_api_maps_metadata_and_paginates():
 	assert playlist.name == "Today"
 	assert playlist.total_count == 1
 	assert playlist.tracks[0] == {
+		"advanced": {"spotify_playlist_id": "37i9dQZF1DXcBWIGoYBM5M", "playlist_position": "1", "primary_artist": "Artist One", "artist_names": "Artist One; Artist Two", "release_date": "2024-06-01", "album_track_number": "4"},
 		"title": "Song",
 		"artists": "Artist One, Artist Two",
 		"album": "Album",

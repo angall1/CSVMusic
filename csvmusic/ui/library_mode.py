@@ -770,6 +770,20 @@ class LibrarySettingsDialog(QDialog):
 		self.m3u8 = QCheckBox("Write M3U8 playlists")
 		self.m3u8.setChecked(bool(cfg.get("write_m3u8", True)))
 		audio_layout.addWidget(self.embed_art)
+		self.advanced_metadata = QCheckBox("Advanced metadata for offline DJ apps")
+		self.advanced_metadata.setChecked(bool(cfg.get("advanced_metadata", False)))
+		self.advanced_metadata.setToolTip("Add available Spotify and CSV tags to new files. When genre is missing, look up the title and artist in Apple’s public catalog. Existing files are unchanged.")
+		audio_layout.addWidget(self.advanced_metadata)
+		metadata_note = QLabel("Analyzes up to 30 seconds locally for tempo, key and sound characteristics. Online lookups add Spotify details and missing genres from Apple.")
+		metadata_note.setWordWrap(True)
+		metadata_note.setVisible(self.advanced_metadata.isChecked())
+		self.advanced_metadata.toggled.connect(metadata_note.setVisible)
+		audio_layout.addWidget(metadata_note)
+		self.offline_metadata = QCheckBox("Skip online metadata lookups for faster exports")
+		self.offline_metadata.setChecked(bool(cfg.get("offline_metadata", False)))
+		self.offline_metadata.setVisible(self.advanced_metadata.isChecked())
+		self.advanced_metadata.toggled.connect(self.offline_metadata.setVisible)
+		audio_layout.addWidget(self.offline_metadata)
 		audio_layout.addWidget(self.force)
 		general_layout.addWidget(audio_section)
 		files_section = self._section("Playlist files")
@@ -1114,6 +1128,8 @@ class LibrarySettingsDialog(QDialog):
 			"legacy_ipod_model": self.ipod_model.currentData(),
 			"legacy_mp3_mode": self.legacy_mp3.currentData(),
 			"embed_art": self.embed_art.isChecked(),
+			"advanced_metadata": self.advanced_metadata.isChecked(),
+			"offline_metadata": self.offline_metadata.isChecked(),
 			"download_playlist_cover": self.playlist_cover.isChecked(),
 			"force_download_mode": self.force.isChecked(),
 			"prefix_track_numbers": self.prefix_numbers.isChecked(),
@@ -3436,6 +3452,8 @@ class LibraryModeDialog(QDialog):
 			audio_processing=audio, mp3_quality=int(cfg.get("mp3_quality", 0) or 0),
 			force_lr_stereo=bool(cfg.get("force_lr_stereo", False)),
 			disable_aac_pns=bool(cfg.get("disable_aac_pns", False)),
+			advanced_metadata=bool(cfg.get("advanced_metadata", False)),
+			offline_metadata=bool(cfg.get("offline_metadata", False)),
 			legacy_options=legacy, force_download=bool(cfg.get("force_download_mode", True)), parent=self,
 		)
 		self.single_download_worker = worker
@@ -3789,6 +3807,8 @@ class LibraryModeDialog(QDialog):
 			audio_processing=audio, mp3_quality=int(cfg.get("mp3_quality", 0) or 0),
 			force_lr_stereo=bool(cfg.get("force_lr_stereo", False)),
 			disable_aac_pns=bool(cfg.get("disable_aac_pns", False)),
+			advanced_metadata=bool(cfg.get("advanced_metadata", False)),
+			offline_metadata=bool(cfg.get("offline_metadata", False)),
 			legacy_options=legacy, force_download=bool(cfg.get("force_download_mode", True)),
 			tracks_override=tracks, m3u_tracks_override=all_playlist_tracks,
 			m3u_output_dir=cfg.get("m3u_output_dir"),

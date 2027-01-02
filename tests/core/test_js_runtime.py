@@ -54,3 +54,24 @@ def test_ytdlp_js_runtime_args_pass_explicit_deno_path():
 	with patch("csvmusic.core.js_runtime.ytdlp_supports_js_runtimes", return_value=True), \
 			patch("csvmusic.core.js_runtime.detect_js_runtimes", return_value=(runtime,)):
 		assert ytdlp_js_runtime_args("yt-dlp") == ["--js-runtimes", "deno:deno"]
+
+
+def test_invalid_override_does_not_hide_supported_runtime(monkeypatch):
+	monkeypatch.setattr(js_runtime.shutil, "which", lambda name: name)
+	with patch.object(js_runtime, "_run_version", side_effect=[OSError(), "deno 1.0", "deno 2.9.4"]):
+		result = js_runtime._probe_runtime("Deno", "deno", ("broken", "old", "current"), (2, 3, 0))
+	assert result.supported and result.path == "current"
+
+
+def test_missing_runtime_stops_before_retry(monkeypatch):
+	import pytest
+	from csvmusic.core import downloader
+	from types import SimpleNamespace
+	calls = []
+	def capture(cmd):
+		calls.append(cmd)
+		return SimpleNamespace(returncode=1, stdout="", stderr="No supported JavaScript runtime could be found. Requested format is not available")
+	monkeypatch.setattr(downloader, "_run_capture", capture)
+	with pytest.raises(downloader.MissingRuntimeError, match="Deno"):
+		downloader._run_ytdlp_detail(["mock", "--cookies", "mock.txt"])
+	assert len(calls) == 1

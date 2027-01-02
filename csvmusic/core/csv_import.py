@@ -176,6 +176,7 @@ def tracks_from_csv(df: pd.DataFrame, playlist: Optional[str] = None) -> List[Di
 	- Ignores rows that don't look like tracks.
 	- Duration is 0 if not provided; downstream matchers can still score by title/artist.
 	"""
+	from csvmusic.core.advanced_metadata import csv_fields
 	work = df
 	if playlist:
 		work = work[work["Playlist name"] == playlist]
@@ -202,7 +203,9 @@ def tracks_from_csv(df: pd.DataFrame, playlist: Optional[str] = None) -> List[Di
 		positions[playlist_name] = positions.get(playlist_name, 0) + 1
 		track_no = int(r.get("Track number", 0) or 0) if "Track number" in work.columns else 0
 		disc_no = int(r.get("Disc number", 0) or 0) if "Disc number" in work.columns else 0
+		extra = csv_fields(r)
 		out.append({
+			**({"advanced": extra} if extra else {}),
 			"title": str(r.get("Track name", "")).strip(),
 			"artists": str(r.get("Artist name", "")).strip(),
 			"album": str(r.get("Album", "")).strip(),
@@ -238,11 +241,15 @@ def write_skipped_csv(path: Union[str, pathlib.Path], skipped: List[Dict]) -> pa
 
 
 def _write_skipped_rows(handle, skipped: List[Dict]) -> None:
-	writer = csv.DictWriter(handle, fieldnames=SKIPPED_CSV_FIELDS)
+	from csvmusic.core.advanced_metadata import CSV_FIELDS, export_fields
+	extras = [export_fields(entry.get("track") or {}) for entry in skipped]
+	columns = [key for key in CSV_FIELDS if any(key in row for row in extras)]
+	writer = csv.DictWriter(handle, fieldnames=SKIPPED_CSV_FIELDS + columns)
 	writer.writeheader()
-	for entry in skipped:
+	for entry, row in zip(skipped, extras):
 		track = entry.get("track") or {}
 		writer.writerow({
+			**{key: row.get(key) for key in columns},
 			"Playlist name": track.get("playlist") or "",
 			"Track name": track.get("title") or "",
 			"Artist name": track.get("artists") or "",
@@ -250,7 +257,7 @@ def _write_skipped_rows(handle, skipped: List[Dict]) -> None:
 			"ISRC": track.get("isrc") or "",
 			"Spotify - id": track.get("sp_id") or "",
 			"Duration (ms)": track.get("duration_ms") or 0,
-			"Release date": track.get("year") or "",
+			"Release date": row.get("release_date") or track.get("year") or "",
 			"Cover URL": track.get("cover_url") or "",
 			"Track number": track.get("track_no") or 0,
 			"Disc number": track.get("disc_no") or 1,

@@ -196,3 +196,18 @@ def test_native_ipod_helper_uses_posix_paths_and_library_environment(monkeypatch
 	assert captured["command"] == [str(helper), "inspect", "/Volumes/IPOD"]
 	assert captured["kwargs"]["env"]["DYLD_LIBRARY_PATH"].startswith(str(libraries))
 	assert _ipod_helper_path(tmp_path) == str(tmp_path.resolve())
+
+
+def test_wsl_diagnostics_and_distribution_check(monkeypatch):
+	from csvmusic.core import device_sync as sync
+	from types import SimpleNamespace
+	for encoding in ("utf-16-le", "utf-16", "utf-8"):
+		message = "Windows Subsystem for Linux is not installed."
+		assert sync._helper_text(message.encode(encoding)) == message
+		result = SimpleNamespace(returncode=0, stdout="Debian\r\nUbuntu\r\n".encode(encoding))
+		monkeypatch.setattr(sync.subprocess, "run", lambda *a, **kw: result)
+		assert sync._check_ubuntu() == (True, "")
+		result.stdout = "Ubuntu-22.04".encode(encoding)
+		assert sync.WSL_GUIDE in sync._check_ubuntu()[1]
+		result.returncode = 1
+		assert not sync._check_ubuntu()[0]

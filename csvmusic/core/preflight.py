@@ -192,6 +192,9 @@ def _check_js_runtime(errors: List[str], warnings: List[str], details: Dict[str,
 		yt_bin = yt_dlp_override or ytdlp_path()
 	except Exception:
 		yt_bin = yt_dlp_override
+	# Recheck after users repair an installation without restarting the app.
+	detect_js_runtimes.cache_clear()
+	ytdlp_supports_js_runtimes.cache_clear()
 	runtimes = detect_js_runtimes()
 	supported = [rt for rt in runtimes if rt.supported]
 	if supported:

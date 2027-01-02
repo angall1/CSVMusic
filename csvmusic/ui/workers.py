@@ -20,7 +20,7 @@ from csvmusic.core.ytmusic_match import find_best, more_candidates, title_matche
 from csvmusic.core.downloader import (
 	download_m4a, download_mp3, download_opus, tag_file, yt_thumbnail_bytes, cover_art_url_bytes, write_m3u, sanitize_name,
 	youtube_batch_mitigation, build_ytdlp_mitigation_args, detect_youtube_risk,
-	YOUTUBE_MITIGATION_NONE, YOUTUBE_MITIGATION_AGGRESSIVE, YouTubeMitigationProfile, AgeRestrictedError, VerificationRequired, verified_retry
+	YOUTUBE_MITIGATION_NONE, YOUTUBE_MITIGATION_AGGRESSIVE, YouTubeMitigationProfile, AgeRestrictedError, MissingRuntimeError, VerificationRequired, verified_retry
 )
 from csvmusic.core.paths import ytdlp_path as _resolve_ytdlp, INTERNAL_YTDLP
 from csvmusic.core.subprocess_env import subprocess_kwargs
@@ -166,6 +166,7 @@ class _DownloadThread(QThread):
 	def __init__(self, parent=None):
 		super().__init__(parent)
 		self.verification_seen = False
+		self.runtime_failure = ""
 		self.verification_requested.connect(self._show_verification)
 
 	@Slot(object)
@@ -190,9 +191,21 @@ class _DownloadThread(QThread):
 		request.finished.wait()
 		return request.accepted and not getattr(self, "_stop", False) and not self.isInterruptionRequested()
 
+	def _tag_export(self, path: pathlib.Path, track: dict, cover: bytes | None) -> None:
+		track["exported_metadata"] = tag_file(
+			path, track, cover if self.embed_art else None,
+			advanced_metadata=self.advanced_metadata, offline_metadata=self.offline_metadata,
+			ffmpeg_bin=self.ffmpeg_path_override,
+			cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art),
+			trim_borders=bool(self.legacy_options.get("enabled")),
+		) or {}
+
 	def _with_verification(self, title, operation):
 		try:
 			return operation()
+		except MissingRuntimeError as exc:
+			self.runtime_failure = str(exc)
+			raise
 		except VerificationRequired:
 			self.verification_seen = True
 		try:
@@ -246,7 +259,7 @@ class PipelineWorker(_DownloadThread):
 	             m3u_tracks_override: List[Dict] | None = None,
 	             m3u_output_dir: str | None = None,
 	             row_indices: List[int] | None = None,
-	             parent: QObject | None = None, *, disable_aac_pns: bool = False, force_lr_stereo: bool = False,
+	             parent: QObject | None = None, *, advanced_metadata: bool = False, offline_metadata: bool = False, disable_aac_pns: bool = False, force_lr_stereo: bool = False,
 	             playlist_covers: Dict[str, str] | None = None):
 		super().__init__(parent)
 		self.csv_path = csv_path
@@ -257,6 +270,8 @@ class PipelineWorker(_DownloadThread):
 		self.write_m3u8 = write_m3u8
 		self.write_m3u_plain = write_m3u_plain
 		self.embed_art = embed_art
+		self.advanced_metadata = advanced_metadata
+		self.offline_metadata = offline_metadata
 		self.yt_dlp_path = yt_dlp_path
 		self.ffmpeg_path_override = ffmpeg_path_override
 		self.cookies_browser = cookies_browser
@@ -595,10 +610,10 @@ class PipelineWorker(_DownloadThread):
 							fp = self._with_verification(f"{artists} — {title}", lambda: self._download_with_profile(vid, dest_dir, base, self._mitigation))
 							self.sig_row_status.emit(row_idx, "Tagging…")
 							cover = _track_cover_bytes(t, vid)
-							tag_file(fp, t, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art), trim_borders=bool(self.legacy_options.get("enabled")))
+							self._tag_export(fp, t, cover)
 							payload["match"] = candidate
 							break
-						except (AgeRestrictedError, VerificationRequired):
+						except (AgeRestrictedError, MissingRuntimeError, VerificationRequired):
 							raise
 						except Exception as candidate_exc:
 							if self.verification_seen:
@@ -613,7 +628,7 @@ class PipelineWorker(_DownloadThread):
 					done_tracks.append(t)
 				except Exception as e:
 					err = str(e)
-					risk_reason = None if self.verification_seen else detect_youtube_risk(err)
+					risk_reason = None if self.verification_seen or self.runtime_failure else detect_youtube_risk(err)
 					retried = False
 					if risk_reason and self._mitigation.label != YOUTUBE_MITIGATION_AGGRESSIVE.label:
 						self._apply_mitigation(YOUTUBE_MITIGATION_AGGRESSIVE, risk_reason)
@@ -633,10 +648,10 @@ class PipelineWorker(_DownloadThread):
 									fp = self._with_verification(f"{artists} — {title}", lambda: self._download_with_profile(vid, dest_dir, base, self._mitigation))
 									self.sig_row_status.emit(row_idx, "Tagging…")
 									cover = _track_cover_bytes(t, vid)
-									tag_file(fp, t, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art), trim_borders=bool(self.legacy_options.get("enabled")))
+									self._tag_export(fp, t, cover)
 									payload["match"] = candidate
 									break
-								except (AgeRestrictedError, VerificationRequired):
+								except (AgeRestrictedError, MissingRuntimeError, VerificationRequired):
 									raise
 								except Exception as retry_candidate_exc:
 									if self.verification_seen:
@@ -673,7 +688,7 @@ class PipelineWorker(_DownloadThread):
 						self.sig_log.emit(f"[warn] Low YouTube source bitrate: {title} — {quality['codec']} ~{quality['kbps']} kbps")
 						self.sig_row_status.emit(row_idx, "Downloaded — low quality")
 				self.sig_track_result.emit(row_idx, payload)
-				if self.verification_seen:
+				if self.verification_seen or self.runtime_failure:
 					break
 				if not self._stop and idx < total - 1:
 					time.sleep(self._track_pause_s())
@@ -682,6 +697,8 @@ class PipelineWorker(_DownloadThread):
 			msg = "All tasks finished."
 			if self._stop:
 				msg = "Stopped (partial results saved)."
+			elif self.runtime_failure:
+				msg = self.runtime_failure
 			elif self.verification_seen:
 				msg = error_msg or "Verified retry finished. Only the affected song was retried."
 			elif search_abort_reason:
@@ -706,7 +723,7 @@ class SingleDownloadWorker(_DownloadThread):
 	             mp3_quality: int = 0,
 	             legacy_options: Dict | None = None,
 	             force_download: bool = True,
-	             parent: QObject | None = None, *, disable_aac_pns: bool = False, force_lr_stereo: bool = False):
+	             parent: QObject | None = None, *, advanced_metadata: bool = False, offline_metadata: bool = False, disable_aac_pns: bool = False, force_lr_stereo: bool = False):
 		super().__init__(parent)
 		self.row_idx = row_idx
 		self.track = track
@@ -715,6 +732,8 @@ class SingleDownloadWorker(_DownloadThread):
 		self.fmt = fmt
 		self.disable_aac_pns = disable_aac_pns
 		self.embed_art = embed_art
+		self.advanced_metadata = advanced_metadata
+		self.offline_metadata = offline_metadata
 		self.playlist_name = track.get("playlist") or "Playlist"
 		self.yt_dlp_path = yt_dlp_path
 		self.ffmpeg_path_override = ffmpeg_path_override
@@ -765,7 +784,7 @@ class SingleDownloadWorker(_DownloadThread):
 			fp = self._with_verification(base, lambda: self._fetch_file(vid, dest_dir, base))
 			self.sig_status.emit(self.row_idx, "Tagging…")
 			cover = _track_cover_bytes(self.track, vid)
-			tag_file(fp, self.track, cover if self.embed_art else None, cover_size=_legacy_cover_size(self.legacy_options, embed_art=self.embed_art), trim_borders=bool(self.legacy_options.get("enabled")))
+			self._tag_export(fp, self.track, cover)
 			self.sig_status.emit(self.row_idx, f"Done → {fp.name}")
 			from csvmusic.core.audio_quality import audio_quality
 			quality = audio_quality(fp)
